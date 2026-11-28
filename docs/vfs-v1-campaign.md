@@ -1,6 +1,6 @@
 # Share Key VFS v1 战役板
 
-状态：B1 已发布（2026-11-28）：B0 已发布；之后恢复 Status Bar 高度、调整 Relay 卡片操作与卡内测试结果、去掉 Link 卡片的 Start、增加配对码 Refill。合同见 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。合同与参考冲突时以合同为准。
+状态：B2 准备中（2026-11-28）：B1 已发布；之后修复配对卡片 Copy/Refill 行在窄宽度下折行的问题，并把倒计时移到独立一行。合同见 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。合同与参考冲突时以合同为准。
 
 ## 目标与验收
 

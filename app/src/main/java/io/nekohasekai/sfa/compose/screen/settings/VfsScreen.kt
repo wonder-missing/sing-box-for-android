@@ -656,7 +656,13 @@ private fun PairingDialog(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
+                    Text(
+                        text = stringResource(R.string.share_files_pairing_expires, display),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                     Row(
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
@@ -666,16 +672,28 @@ private fun PairingDialog(
                                 copied = true
                             },
                             modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(horizontal = 12.dp),
                         ) {
                             Text(
-                                stringResource(
-                                    if (copied) R.string.share_files_copied_time else R.string.share_files_copy_pairing_time,
-                                    display,
-                                ),
+                                text =
+                                    stringResource(
+                                        if (copied) R.string.share_files_copied else R.string.share_files_copy_pairing,
+                                    ),
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        OutlinedButton(onClick = onRefill, enabled = !refilling) {
-                            Text(stringResource(R.string.share_files_refill))
+                        OutlinedButton(
+                            onClick = onRefill,
+                            enabled = !refilling,
+                            contentPadding = PaddingValues(horizontal = 12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.share_files_refill),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
                         }
                     }
                     error?.let {

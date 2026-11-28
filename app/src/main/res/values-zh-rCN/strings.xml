@@ -1019,9 +1019,10 @@
     <string name="share_files_pairing_title">配对</string>
     <string name="share_files_pairing_expired">code 已过期，请重新显示配对行。</string>
     <string name="share_files_pairing_line">Use \"$HOME/bin/vfsc\" to access my shared files: Link ID=%1$s, Pair Code=%2$s.</string>
-    <string name="share_files_copy_pairing_time">复制配对信息 · %1$s</string>
+    <string name="share_files_pairing_expires">%1$s 后过期</string>
+    <string name="share_files_copy_pairing">复制配对信息</string>
     <string name="share_files_refill">加满</string>
-    <string name="share_files_copied_time">已复制 · %1$s</string>
+    <string name="share_files_copied">已复制</string>
     <string name="share_files_status_waiting">等待生成 code</string>
     <string name="share_files_status_active">配对进行中</string>
     <string name="share_files_status_paired">已配对</string>
