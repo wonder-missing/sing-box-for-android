@@ -43,7 +43,7 @@
 | 合同/参考拆分 | commit `b47788f`（origin 推送待网络恢复） |
 | Portal 侦察 | server.mjs relay listener、handleRequest/handleUpgrade、hooks.mjs、install-launchd.sh（历史行） |
 | App 侦察 | VirtualDirectoryProtocol.kt、VfsSharingService.kt、SettingsScreen.kt、Navigation.kt、McpRuntime.kt（历史行；旧类已删除） |
-| Portal 实现 | `clawdy-portal` `2377a13`；`pnpm check` 187/187；部署 `~/.clawdy-portal` 成功，Relay 页与 `/relay/api` 已渲染；`vfsc links` 只列当前 Link，10 分钟宽限后自动清理旧本地 key，`--local` 仅诊断 |
+| Portal 实现 | `clawdy-portal` `2eeb15b`；`pnpm check` 187/187；部署 `~/.clawdy-portal` 成功，Relay 页与 `/relay/api` 已渲染；`vfsc links` 只列当前 Link，旧本地 key 先隔离 7 天再清理，`--local` 仅诊断 |
 | App 实现 | WonderSing `dev`；VFS 入口在首页 Dashboard 卡片，Relay 配置在 Settings → VFS Relay；682 JVM tests / 0 failures；Relay API Key 对话框与 Test connection 已本地渲染/连接生产 Relay 验证 |
 | 旧路径清理 | WonderSing `099a6bf`：删除旧 vfs provider/consent/MCP tool/flag，保留 Relay 复用的只读 source；JVM 830 → 681。Portal `3c91b21`：删除 vfsd、`/vfs/provider`、VFS MCP 工具，job 改为本机 `/work`；Portal 208 → 187，lint 通过，已部署 `~/.clawdy-portal`，`vfsc status` → socket/relay ok |
 | CLI | `vfsc`（Portal commit `3c91b21`）；安装到 `$HOME/bin/vfsc`；`--link` 选择器、`links`、`status --probe`、命令前后选项可用；Portal 187 用例绿 |

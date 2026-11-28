@@ -41,7 +41,7 @@ Close codes：`4414` 设备撤销、`4404` replaced、`1001` 进程 shutdown。
 ### 2.3 Consumer 面（本地）
 
 - Unix socket `<stateDir>/run/vfs-relay.sock`，目录 0700、socket 0600；无 transport auth。
-- `GET /v1/links` 返回当前 active Links（`linkId/deviceId/createdAt`）；`vfsc links` 用它过滤本地旧 key，并在 10 分钟宽限后自动清理。
+- `GET /v1/links` 返回当前 active Links（`linkId/deviceId/createdAt`）；`vfsc links` 用它过滤本地旧 key；旧 key 先隔离 7 天，仍在列表外才自动删除。
 - `POST /v1/request` → `202 {reqId}`。
 - `GET /v1/response/{consumerId}/{linkId}/{reqId}` 60 秒 long-poll，超时 `204`。
 - 公网 listener 不挂 Consumer；普通 HTTP 的 `/relay/v1/provider` 回 `426`。
