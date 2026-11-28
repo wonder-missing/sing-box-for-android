@@ -54,7 +54,7 @@
 
 **CLI ↔ Portal**
 
-- 只开本地 Unix socket（0600）；`POST /v1/request` 返回 202；`GET /v1/response/{consumerId}/{linkId}/{reqId}` 60 秒 long-poll，超时 204。
+- 只开本地 Unix socket（0600）；`GET /v1/links` 返回当前 active Links（`linkId/deviceId/createdAt`），供 CLI 对账；`POST /v1/request` 返回 202；`GET /v1/response/{consumerId}/{linkId}/{reqId}` 60 秒 long-poll，超时 204。
 - 公网 listener 只挂 App 的 `/me`、Provider WS 和 Link 登记，**不挂 Consumer**。本地 Consumer 走 Unix socket 或 loopback，**免 Relay API Key**。
 - 客户端用 `(consumerId,linkId,reqId)` 关联；同一 tuple 变化 nonce/ct 视为冲突。
 
