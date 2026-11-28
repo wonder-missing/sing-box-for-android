@@ -1580,10 +1580,20 @@ object VfsRelayRuntime {
             if (client?.isOpen() != true) {
                 throw RelayProvisionException("NOT_CONNECTED", "VFS could not reach the Relay Server.", false)
             }
-            val record = latestShare(shareId)
+            var record = latestShare(shareId)
                 ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Share no longer exists.", false)
             if (record.revokedAt != null) throw RelayProvisionException("SHARE_REVOKED", "This Share was revoked.", false)
-            if (record.stopped) throw RelayProvisionException("SHARE_PAUSED", "This Link is stopped. Start it first.", true)
+            if (record.stopped) {
+                record =
+                    repository().update(shareId) { current ->
+                        if (current.revokedAt != null) {
+                            null
+                        } else {
+                            current.copy(stopped = false, lastError = null)
+                        }
+                    } ?: record
+                publishShares()
+            }
             val ready =
                 if (record.registrationState == VfsShareRecord.STATE_REGISTERED) {
                     record
@@ -1654,6 +1664,67 @@ object VfsRelayRuntime {
             publishConnected()
             pairingUi(shareId)
                 ?: throw RelayProvisionException("PAIR_NOT_READY", "Could not prepare the Pairing Code.", true)
+        }
+
+    suspend fun refillPairing(
+        context: Context,
+        shareId: String,
+    ): Result<VfsPairingUi> = withContext(Dispatchers.IO) { refillPairingResult(context, shareId) }
+
+    private suspend fun refillPairingResult(
+        context: Context,
+        shareId: String,
+    ): Result<VfsPairingUi> =
+        runCatching {
+            ensure(context)
+            checkStore()
+            if (client?.isOpen() != true) {
+                syncServing(context).getOrThrow()
+            }
+            val record =
+                latestShare(shareId)
+                    ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Share no longer exists.", false)
+            if (record.revokedAt != null) throw RelayProvisionException("SHARE_REVOKED", "This Share was revoked.", false)
+            if (record.stopped) throw RelayProvisionException("SHARE_PAUSED", "This Link is stopped.", false)
+            val current = codes.get(shareId)
+                ?: throw RelayProvisionException("PAIR_NOT_READY", "This code is no longer active.", false)
+            if (current.isExpired(System.currentTimeMillis()) || record.pairId != current.pairId || record.pairState != VfsShareRecord.PAIR_ACTIVE) {
+                throw RelayProvisionException("PAIR_NOT_READY", "This code is no longer active.", false)
+            }
+            val now = System.currentTimeMillis()
+            val expiresAt = now + VfsPairing.TTL_MS
+            val extended =
+                repository().update(shareId) { latest ->
+                    if (latest.revokedAt != null ||
+                        latest.pairState != VfsShareRecord.PAIR_ACTIVE ||
+                        latest.pairId != current.pairId
+                    ) {
+                        null
+                    } else {
+                        latest.nextPairState(
+                            VfsShareRecord.PAIR_ACTIVE,
+                            pairId = current.pairId,
+                            expiresAt = expiresAt,
+                        )
+                    }
+                } ?: throw RelayProvisionException("SHARE_CHANGED", "This Link changed. Try again.", true)
+            val ack = sendPairControlAwait(extended, current.pairId, PAIR_TTL_SECONDS, "active")
+            if (ack !is RelayIncoming.Ack) {
+                repository().update(shareId) { latest ->
+                    if (latest.pairId == current.pairId && latest.pairState == VfsShareRecord.PAIR_ACTIVE) {
+                        latest.copy(pairExpiresAt = record.pairExpiresAt)
+                    } else {
+                        latest
+                    }
+                }
+                publishConnected()
+                throw RelayProvisionException("PAIR_NOT_ACKED", "The Relay Server did not confirm the new timer.", true)
+            }
+            codes.extend(shareId, expiresAt)
+            schedulePairExpiry(shareId, current.pairId, expiresAt)
+            publishConnected()
+            pairingUi(shareId)
+                ?: throw RelayProvisionException("PAIR_NOT_READY", "Could not refill the Pairing Code.", true)
         }
 
     private suspend fun sendPairControlAwait(

@@ -7,6 +7,8 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -30,6 +32,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -53,7 +56,7 @@ import io.nekohasekai.sfa.constant.Status
 import kotlinx.coroutines.delay
 
 private val STATUS_CHIP_SHAPE = RoundedCornerShape(percent = 50)
-private val STATUS_CHIP_MIN_HEIGHT = 48.dp
+private val STATUS_CHIP_MIN_HEIGHT = 36.dp
 private val STATUS_CHIP_TOUCH_HEIGHT = 48.dp
 private val STATUS_CHIP_ICON_SIZE = 16.dp
 private val STATUS_CHIP_HORIZONTAL_PADDING = 8.dp
@@ -188,13 +191,18 @@ internal fun StatusChip(
     fillWidth: Boolean = false,
     content: @Composable RowScope.() -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Box(
         modifier =
         modifier
             .heightIn(min = STATUS_CHIP_TOUCH_HEIGHT)
             .defaultMinSize(minWidth = STATUS_CHIP_TOUCH_HEIGHT)
-            .clip(STATUS_CHIP_SHAPE)
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                enabled = enabled,
+                onClick = onClick,
+            ),
         contentAlignment = Alignment.Center,
     ) {
         CompositionLocalProvider(LocalContentColor provides contentColor) {
@@ -205,6 +213,7 @@ internal fun StatusChip(
                     .heightIn(min = STATUS_CHIP_MIN_HEIGHT)
                     .clip(STATUS_CHIP_SHAPE)
                     .background(containerColor)
+                    .indication(interactionSource, ripple(bounded = true))
                     .padding(horizontal = STATUS_CHIP_HORIZONTAL_PADDING),
                 horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically,

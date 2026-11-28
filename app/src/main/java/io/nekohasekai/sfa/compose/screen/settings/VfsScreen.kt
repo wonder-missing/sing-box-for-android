@@ -125,10 +125,13 @@ fun VfsScreen(navController: NavController) {
     var selectedUris by remember { mutableStateOf<List<String>>(emptyList()) }
     var label by remember { mutableStateOf("") }
     var pairingShareId by remember { mutableStateOf<String?>(null) }
+    var pairingError by remember { mutableStateOf<String?>(null) }
+    var refilling by remember { mutableStateOf(false) }
     var revokeShareId by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(pairingShareId) {
+        pairingError = null
         while (pairingShareId != null) {
             delay(1_000L)
             tick = System.currentTimeMillis()
@@ -236,14 +239,14 @@ fun VfsScreen(navController: NavController) {
                     share = share,
                     relayName = relayName,
                     onPairing = { openPairing(share.shareId) },
-                    onToggleStop = {
+                    onStop = {
                         scope.launch {
                             busy = true
                             message = null
                             VfsRelayRuntime.setShareStopped(
                                 context,
                                 share.shareId,
-                                stopped = share.status != "stopped",
+                                stopped = true,
                             ).onFailure { message = it.message }
                             busy = false
                         }
@@ -327,11 +330,23 @@ fun VfsScreen(navController: NavController) {
             PairingDialog(
                 pairing = VfsRelayRuntime.pairingUi(shareId),
                 now = tick,
+                error = pairingError,
+                refilling = refilling,
                 onCopy = { command ->
                     copyToClipboard(context, command)
                     scope.launch {
                         delay(60_000L)
                         clearClipboardIfMatches(context, command)
+                    }
+                },
+                onRefill = {
+                    scope.launch {
+                        refilling = true
+                        pairingError = null
+                        VfsRelayRuntime.refillPairing(context, shareId)
+                            .onSuccess { tick = System.currentTimeMillis() }
+                            .onFailure { pairingError = it.message }
+                        refilling = false
                     }
                 },
                 onDismiss = { pairingShareId = null },
@@ -373,7 +388,7 @@ private fun ShareCard(
     share: VfsRelayShareView,
     relayName: String,
     onPairing: () -> Unit,
-    onToggleStop: () -> Unit,
+    onStop: () -> Unit,
     onRevoke: () -> Unit,
     enabled: Boolean,
 ) {
@@ -424,25 +439,19 @@ private fun ShareCard(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (share.status != "revoked") {
-                    if (!share.stopped) {
-                        TextButton(
-                            onClick = onPairing,
-                            enabled = enabled,
-                            contentPadding = PaddingValues(horizontal = 0.dp),
-                        ) {
-                            Text(stringResource(R.string.share_files_show_pairing))
-                        }
-                    }
                     TextButton(
-                        onClick = onToggleStop,
+                        onClick = onPairing,
                         enabled = enabled,
                         contentPadding = PaddingValues(horizontal = 0.dp),
                     ) {
-                        Text(
-                            stringResource(
-                                if (share.stopped) R.string.share_files_start else R.string.share_files_stop,
-                            ),
-                        )
+                        Text(stringResource(R.string.share_files_show_pairing))
+                    }
+                    TextButton(
+                        onClick = onStop,
+                        enabled = enabled && !share.stopped,
+                        contentPadding = PaddingValues(horizontal = 0.dp),
+                    ) {
+                        Text(stringResource(R.string.share_files_stop))
                     }
                     TextButton(
                         onClick = onRevoke,
@@ -605,7 +614,10 @@ private fun CreateShareCard(
 private fun PairingDialog(
     pairing: VfsPairingUi?,
     now: Long,
+    error: String?,
+    refilling: Boolean,
     onCopy: (String) -> Unit,
+    onRefill: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var copied by remember(pairing?.code) { mutableStateOf(false) }
@@ -644,18 +656,33 @@ private fun PairingDialog(
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }
-                    Button(
-                        onClick = {
-                            onCopy(pairingLine)
-                            copied = true
-                        },
-                        modifier = Modifier.fillMaxWidth(),
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
+                        Button(
+                            onClick = {
+                                onCopy(pairingLine)
+                                copied = true
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                stringResource(
+                                    if (copied) R.string.share_files_copied_time else R.string.share_files_copy_pairing_time,
+                                    display,
+                                ),
+                            )
+                        }
+                        OutlinedButton(onClick = onRefill, enabled = !refilling) {
+                            Text(stringResource(R.string.share_files_refill))
+                        }
+                    }
+                    error?.let {
                         Text(
-                            stringResource(
-                                if (copied) R.string.share_files_copied_time else R.string.share_files_copy_pairing_time,
-                                display,
-                            ),
+                            text = it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
                         )
                     }
                 }

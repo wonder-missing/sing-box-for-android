@@ -122,7 +122,6 @@
     <string name="share_files_last_read">Last read %1$s</string>
     <string name="share_files_revoke">Revoke</string>
     <string name="share_files_stop">Stop</string>
-    <string name="share_files_start">Start</string>
     <string name="share_files_revoke_title">Revoke this Link?</string>
     <string name="share_files_revoke_help">The client loses access permanently. This cannot be undone.</string>
     <string name="share_files_cancel">Cancel</string>
@@ -150,6 +149,7 @@
     <string name="share_files_pairing_expired">This code expired. Show the pairing line again.</string>
     <string name="share_files_pairing_line">Use \"$HOME/bin/vfsc\" to access my shared files: Link ID=%1$s, Pair Code=%2$s.</string>
     <string name="share_files_copy_pairing_time">Copy pairing line · %1$s</string>
+    <string name="share_files_refill">Refill</string>
     <string name="share_files_copied_time">Copied · %1$s</string>
     <string name="share_files_status_waiting">Waiting for code</string>
     <string name="share_files_status_active">Pairing active</string>
@@ -178,7 +178,7 @@
     <string name="vfs_relay_notification_backoff">Reconnecting to the Relay Server</string>
     <string name="vfs_relay_servers_title">VFS Relay</string>
     <string name="vfs_share_relay">Relay: %1$s</string>
-    <string name="vfs_test_short">Test</string>
+    <string name="vfs_test_connection">Test connection</string>
     <string name="vfs_testing">Testing…</string>
     <string name="vfs_test_ok">Relay Server reachable; token accepted.</string>
     <string name="vfs_no_server">No Relay Server configured.</string>

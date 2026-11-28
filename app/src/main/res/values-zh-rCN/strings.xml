@@ -993,7 +993,6 @@
     <string name="share_files_last_read">最近读取 %1$s</string>
     <string name="share_files_revoke">撤销</string>
     <string name="share_files_stop">停止</string>
-    <string name="share_files_start">启动</string>
     <string name="share_files_revoke_title">撤销这个 Link？</string>
     <string name="share_files_revoke_help">客户端将永久失去访问权限，且不可恢复。</string>
     <string name="share_files_cancel">取消</string>
@@ -1021,6 +1020,7 @@
     <string name="share_files_pairing_expired">code 已过期，请重新显示配对行。</string>
     <string name="share_files_pairing_line">Use \"$HOME/bin/vfsc\" to access my shared files: Link ID=%1$s, Pair Code=%2$s.</string>
     <string name="share_files_copy_pairing_time">复制配对信息 · %1$s</string>
+    <string name="share_files_refill">加满</string>
     <string name="share_files_copied_time">已复制 · %1$s</string>
     <string name="share_files_status_waiting">等待生成 code</string>
     <string name="share_files_status_active">配对进行中</string>
@@ -1049,7 +1049,7 @@
     <string name="vfs_relay_notification_backoff">正在重连 Relay Server</string>
     <string name="vfs_relay_servers_title">VFS Relay</string>
     <string name="vfs_share_relay">Relay：%1$s</string>
-    <string name="vfs_test_short">测试</string>
+    <string name="vfs_test_connection">测试连接</string>
     <string name="vfs_testing">测试中…</string>
     <string name="vfs_test_ok">Relay Server 可访问，token 已通过验证。</string>
     <string name="vfs_no_server">还没有配置 Relay Server。</string>

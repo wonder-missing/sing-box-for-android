@@ -33,4 +33,15 @@ class VfsPairingTest {
             VfsPairing.zeroize(other)
         }
     }
+
+    @Test
+    fun extendingAPairingCodeKeepsTheSameCodeAndPairId() {
+        val codes = VfsPairingCodes()
+        codes.put(VfsPairingCode("s", "p", code.copyOf(), createdAt = 0, expiresAt = 100L))
+        val extended = codes.extend("s", 500L)
+        assertEquals(500L, extended?.expiresAt)
+        assertEquals("p", extended?.pairId)
+        assertEquals("ABCDEFGHJKMNPQRS", extended?.code?.let(VfsPairing::ascii))
+        assertEquals(500L, codes.get("s")?.expiresAt)
+    }
 }

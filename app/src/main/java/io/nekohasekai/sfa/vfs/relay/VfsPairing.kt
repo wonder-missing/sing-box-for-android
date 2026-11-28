@@ -123,6 +123,17 @@ class VfsPairingCodes {
     fun get(shareId: String): VfsPairingCode? = codes[shareId]
 
     @Synchronized
+    fun extend(
+        shareId: String,
+        expiresAt: Long,
+    ): VfsPairingCode? {
+        val current = codes[shareId] ?: return null
+        val updated = current.copy(expiresAt = expiresAt)
+        codes[shareId] = updated
+        return updated
+    }
+
+    @Synchronized
     fun remove(shareId: String): VfsPairingCode? = codes.remove(shareId)?.also { VfsPairing.zeroize(it.code) }
 
     @Synchronized

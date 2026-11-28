@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -16,7 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -54,6 +55,11 @@ import io.nekohasekai.sfa.vfs.relay.VfsRelayRuntime
 import io.nekohasekai.sfa.vfs.relay.VfsRelayServerView
 import io.nekohasekai.sfa.vfs.relay.VfsRelayState
 import kotlinx.coroutines.launch
+
+private data class RelayTestResult(
+    val message: String,
+    val success: Boolean,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -107,9 +113,8 @@ fun VfsRelayServersScreen(navController: NavController) {
     var deleteServer by remember { mutableStateOf<VfsRelayServerView?>(null) }
     var serverDialogError by remember { mutableStateOf<String?>(null) }
     var message by remember { mutableStateOf<String?>(null) }
-    var testMessage by remember { mutableStateOf<String?>(null) }
-    var testSucceeded by remember { mutableStateOf(false) }
     var testingServerId by remember { mutableStateOf<String?>(null) }
+    var testResults by remember { mutableStateOf<Map<String, RelayTestResult>>(emptyMap()) }
     var resetServer by remember { mutableStateOf<VfsRelayServerView?>(null) }
 
     Column(
@@ -156,7 +161,6 @@ fun VfsRelayServersScreen(navController: NavController) {
                                     scope.launch {
                                         busy = true
                                         message = null
-                                        testMessage = null
                                         VfsRelayRuntime.selectServer(context, server.id)
                                             .onFailure { message = it.message }
                                         busy = false
@@ -197,10 +201,61 @@ fun VfsRelayServersScreen(navController: NavController) {
                                     )
                                 }
                             }
+                        }
+                        Text(
+                            text = server.endpoint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        testingServerId = server.id
+                                        testResults = testResults - server.id
+                                        VfsRelayRuntime.testServer(context, server.id)
+                                            .onSuccess {
+                                                testResults =
+                                                    testResults + (
+                                                        server.id to
+                                                            RelayTestResult(
+                                                                message = "${server.name}: ${context.getString(R.string.vfs_test_ok)}",
+                                                                success = true,
+                                                            )
+                                                    )
+                                            }
+                                            .onFailure {
+                                                testResults =
+                                                    testResults + (
+                                                        server.id to
+                                                            RelayTestResult(
+                                                                message = "${server.name}: ${it.message}",
+                                                                success = false,
+                                                            )
+                                                    )
+                                            }
+                                        testingServerId = null
+                                    }
+                                },
+                                enabled = !busy && testingServerId == null,
+                                contentPadding = PaddingValues(horizontal = 0.dp),
+                            ) {
+                                Text(
+                                    stringResource(
+                                        if (testingServerId == server.id) R.string.vfs_testing else R.string.vfs_test_connection,
+                                    ),
+                                )
+                            }
+                            Spacer(modifier = Modifier.weight(1f))
                             Box {
                                 IconButton(onClick = { menuOpen = true }) {
                                     Icon(
-                                        imageVector = Icons.Default.MoreVert,
+                                        imageVector = Icons.Default.MoreHoriz,
                                         contentDescription = stringResource(R.string.more_options),
                                     )
                                 }
@@ -252,44 +307,17 @@ fun VfsRelayServersScreen(navController: NavController) {
                                 }
                             }
                         }
-                        Text(
-                            text = server.endpoint,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End,
-                        ) {
-                            TextButton(
-                                onClick = {
-                                    scope.launch {
-                                        testingServerId = server.id
-                                        testMessage = null
-                                        testSucceeded = false
-                                        VfsRelayRuntime.testServer(context, server.id)
-                                            .onSuccess {
-                                                testSucceeded = true
-                                                testMessage = "${server.name}: ${context.getString(R.string.vfs_test_ok)}"
-                                            }
-                                            .onFailure {
-                                                testSucceeded = false
-                                                testMessage = "${server.name}: ${it.message}"
-                                            }
-                                        testingServerId = null
-                                    }
-                                },
-                                enabled = !busy && testingServerId == null,
-                                contentPadding = PaddingValues(horizontal = 0.dp),
-                            ) {
-                                Text(
-                                    stringResource(
-                                        if (testingServerId == server.id) R.string.vfs_testing else R.string.vfs_test_short,
-                                    ),
-                                )
-                            }
+                        testResults[server.id]?.let { result ->
+                            Text(
+                                text = result.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color =
+                                    if (result.success) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    },
+                            )
                         }
                     }
                 }
@@ -308,18 +336,6 @@ fun VfsRelayServersScreen(navController: NavController) {
                 text = stringResource(R.string.vfs_switch_requires_revoke),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        testMessage?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.bodySmall,
-                color =
-                    if (testSucceeded) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.error
-                    },
             )
         }
         message?.let {
@@ -348,7 +364,6 @@ fun VfsRelayServersScreen(navController: NavController) {
                         .onSuccess {
                             showAddServer = false
                             message = null
-                            testMessage = null
                         }
                         .onFailure { serverDialogError = it.message }
                     busy = false
@@ -374,7 +389,6 @@ fun VfsRelayServersScreen(navController: NavController) {
                         .onSuccess {
                             editServer = null
                             message = null
-                            testMessage = null
                         }
                         .onFailure { serverDialogError = it.message }
                     busy = false
@@ -395,7 +409,6 @@ fun VfsRelayServersScreen(navController: NavController) {
                         scope.launch {
                             busy = true
                             message = null
-                            testMessage = null
                             VfsRelayRuntime.removeServer(context, server.id)
                                 .onFailure { message = it.message }
                             busy = false
@@ -425,7 +438,6 @@ fun VfsRelayServersScreen(navController: NavController) {
                         scope.launch {
                             busy = true
                             message = null
-                            testMessage = null
                             VfsRelayRuntime.resetLinksForServer(context, server.id)
                                 .onFailure { message = it.message }
                             busy = false
