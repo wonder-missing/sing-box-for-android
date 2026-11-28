@@ -177,7 +177,7 @@ data class VfsRelayServer(
     val id: String,
     val name: String,
     val baseUrl: String,
-    val tokenCiphertext: String,
+    val apiKeyCiphertext: String,
     val createdAt: Long,
 )
 
@@ -187,22 +187,19 @@ data class VfsRelayAccount(
     val relayId: String,
     val canonicalBase: String,
     val deviceId: String,
-    val providerKeyId: String,
-    val providerKeyCiphertext: String,
+    val apiKeyId: String,
     val createdAt: Long,
-    val rotatedAt: Long? = null,
 )
 
 /**
- * v2 is the clean Relay Server schema. Legacy v1 configs are deliberately
- * not loaded or migrated.
+ * v4 is the Relay API Key schema. Legacy configs are deliberately not loaded
+ * or migrated.
  */
 @Serializable
 data class VfsRelayServerFile(
     val v: Int = SCHEMA_VERSION,
     val selectedServerId: String = "",
     val desiredConnected: Boolean = false,
-    val relayDeviceId: String = "",
     val servers: List<VfsRelayServer> = emptyList(),
     val accounts: List<VfsRelayAccount> = emptyList(),
 ) {
@@ -211,7 +208,7 @@ data class VfsRelayServerFile(
     fun selectedServer(): VfsRelayServer? = server(selectedServerId)
 
     companion object {
-        const val SCHEMA_VERSION = 3
+        const val SCHEMA_VERSION = 4
     }
 }
 
@@ -231,8 +228,8 @@ fun VfsRelayServerFile.withAccount(
 object RelayServerValidation {
     const val MAX_NAME = 64
     const val MAX_URL = 300
-    const val MAX_TOKEN = 512
-    const val TOKEN_PREFIX = "relay_"
+    const val MAX_API_KEY = 512
+    const val API_KEY_PREFIX = "rak_"
 
     /**
      * The Relay Server page shows a full API base such as
@@ -260,11 +257,11 @@ object RelayServerValidation {
         return "$scheme://$authority$path"
     }
 
-    fun normalizeToken(raw: String): String? {
-        val token = raw.trim()
-        if (token.isEmpty() || token.length > MAX_TOKEN) return null
-        if (token.any { it == '\n' || it == '\r' || it.isWhitespace() }) return null
-        return token.takeIf { it.startsWith(TOKEN_PREFIX) && it.length > TOKEN_PREFIX.length }
+    fun normalizeApiKey(raw: String): String? {
+        val key = raw.trim()
+        if (key.isEmpty() || key.length > MAX_API_KEY) return null
+        if (key.any { it == '\n' || it == '\r' || it.isWhitespace() }) return null
+        return key.takeIf { it.startsWith(API_KEY_PREFIX) && it.length > API_KEY_PREFIX.length }
     }
 
     fun cleanName(
@@ -295,9 +292,20 @@ class VfsRelayServerStore(
             }
         val decoded =
             runCatching { json.decodeFromString(VfsRelayServerFile.serializer(), text) }.getOrNull()
-            ?: throw RelayStoreException("Relay Server settings are damaged.")
+        val version =
+            Regex("\"v\"\\s*:\\s*(\\d+)")
+                .find(text)
+                ?.groupValues
+                ?.getOrNull(1)
+                ?.toIntOrNull()
+        if (version != null && version != VfsRelayServerFile.SCHEMA_VERSION) {
+            // Legacy config: clean start, no migration.
+            return VfsRelayServerFile()
+        }
+        if (decoded == null) {
+            throw RelayStoreException("Relay Server settings are damaged.")
+        }
         if (decoded.v != VfsRelayServerFile.SCHEMA_VERSION) {
-            // Legacy v1/v2 config: clean start, no migration.
             return VfsRelayServerFile()
         }
         return decoded
@@ -325,12 +333,12 @@ class VfsRelayServerStore(
     fun addServer(
         name: String,
         url: String,
-        token: String,
+        apiKey: String,
     ): VfsRelayServer {
         val base = RelayServerValidation.canonicalHttpsBaseUrl(url)
             ?: throw RelayStoreException("Relay URL must be a full HTTPS base such as https://relay.example/relay/v1.")
-        val cleanToken = RelayServerValidation.normalizeToken(token)
-            ?: throw RelayStoreException("Relay token must start with relay_ and contain no spaces.")
+        val cleanApiKey = RelayServerValidation.normalizeApiKey(apiKey)
+            ?: throw RelayStoreException("Relay API Key must start with rak_ and contain no spaces.")
         if (!cipher.supported) throw RelayStoreException("Encryption is unavailable on this device.")
         val id = java.util.UUID.randomUUID().toString()
         val server =
@@ -338,10 +346,10 @@ class VfsRelayServerStore(
                 id = id,
                 name = RelayServerValidation.cleanName(name, base.removePrefix("https://")),
                 baseUrl = base,
-                tokenCiphertext =
+                apiKeyCiphertext =
                     cipher.encrypt(
-                        VfsShareAad.relayServerToken(id),
-                        cleanToken.toByteArray(Charsets.UTF_8),
+                        VfsShareAad.relayServerApiKey(id),
+                        cleanApiKey.toByteArray(Charsets.UTF_8),
                     ),
                 createdAt = clock(),
             )
@@ -358,7 +366,7 @@ class VfsRelayServerStore(
         id: String,
         name: String,
         url: String,
-        token: String?,
+        apiKey: String?,
     ): VfsRelayServer {
         val base = RelayServerValidation.canonicalHttpsBaseUrl(url)
             ?: throw RelayStoreException("Relay URL must be a full HTTPS base such as https://relay.example/relay/v1.")
@@ -366,23 +374,23 @@ class VfsRelayServerStore(
         update { latest ->
             val current = latest.server(id) ?: throw RelayStoreException("Relay Server not found.")
             val ciphertext =
-                if (token.isNullOrBlank()) {
-                    current.tokenCiphertext
+                if (apiKey.isNullOrBlank()) {
+                    current.apiKeyCiphertext
                 } else {
-                    val cleanToken = RelayServerValidation.normalizeToken(token)
-                        ?: throw RelayStoreException("Relay token must start with relay_ and contain no spaces.")
+                    val cleanApiKey = RelayServerValidation.normalizeApiKey(apiKey)
+                        ?: throw RelayStoreException("Relay API Key must start with rak_ and contain no spaces.")
                     cipher.encrypt(
-                        VfsShareAad.relayServerToken(id),
-                        cleanToken.toByteArray(Charsets.UTF_8),
+                        VfsShareAad.relayServerApiKey(id),
+                        cleanApiKey.toByteArray(Charsets.UTF_8),
                     )
                 }
             updated =
                 current.copy(
                     name = RelayServerValidation.cleanName(name, base.removePrefix("https://")),
                     baseUrl = base,
-                    tokenCiphertext = ciphertext,
+                    apiKeyCiphertext = ciphertext,
                 )
-            latest.copy(servers = latest.servers.map { if (it.id == id) updated ?: it else it })
+            latest.copy(servers = latest.servers.map { if (it.id == id) updated else it })
         }
         return updated!!
     }
@@ -397,18 +405,6 @@ class VfsRelayServerStore(
         }
     }
 
-    /** Relay-only per-install identity; no other subsystem owns this value. */
-    fun relayDeviceId(): String {
-        var created = ""
-        update { latest ->
-            val id = latest.relayDeviceId.takeIf { it.isNotBlank() }
-                ?: java.util.UUID.randomUUID().toString()
-            created = id
-            latest.copy(relayDeviceId = id)
-        }
-        return created
-    }
-
     fun selectServer(id: String) {
         update { latest ->
             require(latest.server(id) != null) { "Relay Server not found." }
@@ -420,120 +416,13 @@ class VfsRelayServerStore(
         update { it.copy(desiredConnected = desired) }
     }
 
-    fun openToken(server: VfsRelayServer): String? =
+    fun openApiKey(server: VfsRelayServer): String? =
         cipher.decrypt(
-            VfsShareAad.relayServerToken(server.id),
-            server.tokenCiphertext,
+            VfsShareAad.relayServerApiKey(server.id),
+            server.apiKeyCiphertext,
         )?.toString(Charsets.UTF_8)
 
     fun account(serverId: String): VfsRelayAccount? = load().accounts.firstOrNull { it.serverId == serverId }
-
-    fun sealProviderKey(
-        canonicalBase: String,
-        relayId: String,
-        deviceId: String,
-        providerKeyId: String,
-        providerKey: ByteArray,
-    ): String {
-        if (!cipher.supported) throw RelayStoreException("Encryption is unavailable on this device.")
-        return cipher.encrypt(
-            VfsShareAad.providerKey(canonicalBase, relayId, deviceId, providerKeyId),
-            providerKey,
-        )
-    }
-
-    fun openProviderKey(account: VfsRelayAccount): ByteArray =
-        cipher.decrypt(
-            VfsShareAad.providerKey(
-                account.canonicalBase,
-                account.relayId,
-                account.deviceId,
-                account.providerKeyId,
-            ),
-            account.providerKeyCiphertext,
-        ) ?: throw RelayStoreException("Could not decrypt the Provider key.")
-}
-
-/**
- * Device secrets live outside the Share file. A pending secret exists before
- * the Relay Server has told us the relayId; after issue-once succeeds it is re-encrypted
- * with the final AAD and atomically moved under `device-secrets/<relayId>/`.
- */
-class VfsDeviceSecretStore(
-    private val baseDir: File,
-    private val cipher: VfsShareCipher,
-) {
-    fun existing(
-        canonicalBase: String,
-        relayId: String,
-        deviceId: String,
-    ): ByteArray? {
-        val file = finalFile(relayId, deviceId)
-        if (!file.isFile) return null
-        val blob = runCatching { file.readText(Charsets.UTF_8) }.getOrNull() ?: return null
-        return cipher.decrypt(VfsShareAad.deviceSecret(canonicalBase, relayId, deviceId), blob)
-    }
-
-    fun getOrCreatePending(
-        serverId: String,
-        canonicalBase: String,
-        deviceId: String,
-    ): ByteArray {
-        val file = pendingFile(serverId, canonicalBase, deviceId)
-        if (file.isFile) {
-            val blob = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
-            if (blob != null) {
-                cipher.decrypt(VfsShareAad.pendingDeviceSecret(canonicalBase, deviceId), blob)
-                    ?.let { return it }
-            }
-        }
-        val created = RelayCrypto.randomBytes(32)
-        writeSecret(file, VfsShareAad.pendingDeviceSecret(canonicalBase, deviceId), created)
-        return created
-    }
-
-    /** Re-encrypts the pending secret with the final AAD, then deletes pending. */
-    fun promotePending(
-        serverId: String,
-        canonicalBase: String,
-        relayId: String,
-        deviceId: String,
-        secret: ByteArray,
-    ): ByteArray {
-        val final = finalFile(relayId, deviceId)
-        val existing = existing(canonicalBase, relayId, deviceId)
-        if (existing != null) return existing
-        writeSecret(final, VfsShareAad.deviceSecret(canonicalBase, relayId, deviceId), secret)
-        pendingFile(serverId, canonicalBase, deviceId).delete()
-        return secret
-    }
-
-    private fun writeSecret(
-        file: File,
-        aad: String,
-        secret: ByteArray,
-    ) {
-        if (!cipher.supported) throw RelayStoreException("Encryption is unavailable on this device.")
-        val blob = cipher.encrypt(aad, secret)
-        RelayFiles.writeAtomic(file, blob.toByteArray(Charsets.UTF_8))
-    }
-
-    private fun finalFile(
-        relayId: String,
-        deviceId: String,
-    ): File = File(File(File(baseDir, "device-secrets"), safeName(relayId)), safeName(deviceId))
-
-    private fun pendingFile(
-        serverId: String,
-        canonicalBase: String,
-        deviceId: String,
-    ): File {
-        val digest = RelayBase64.hex(RelayCrypto.sha256("$canonicalBase|$deviceId".toByteArray(Charsets.UTF_8)))
-        return File(File(File(baseDir, "pending"), safeName(serverId)), digest)
-    }
-
-    private fun safeName(value: String): String =
-        value.map { if (it.isLetterOrDigit() || it == '-' || it == '_' || it == '.') it else '_' }.joinToString("")
 }
 
 class RelayStoreException(message: String, val retryable: Boolean = false) : Exception(message)

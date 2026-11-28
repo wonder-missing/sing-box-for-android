@@ -4,7 +4,6 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -16,21 +15,15 @@ data class RelayServerTarget(
     val serverId: String,
     val name: String,
     val canonicalBase: String,
-    val relayToken: String,
+    val apiKey: String,
 )
 
-data class ProviderKeyIssue(
-    val providerKey: String,
-    val providerKeyId: String,
+data class RelayDeviceIdentity(
     val relayId: String,
     val deviceId: String,
-    val createdAt: Long,
-    val expiresAt: Long?,
-) {
-    fun providerKeyBytes(): ByteArray =
-        RelayBase64.decodeUrl(providerKey.removePrefix("wsk_"))
-            ?: throw RelayProvisionException("PROTOCOL_ERROR", "Relay Server returned a malformed Provider key.", false)
-}
+    val name: String,
+    val apiKeyId: String,
+)
 
 class RelayProvisionException(
     val code: String,
@@ -39,16 +32,18 @@ class RelayProvisionException(
 ) : Exception(message)
 
 /**
- * Bootstraps the Relay Provider key from a locally configured Relay Server.
- * The relay token is only sent to that server's canonical HTTPS origin.
+ * Talks to one Relay Server with that device's Relay API Key.
+ *
+ * The Relay only authenticates transport. The device identity comes from
+ * `GET /me`; Relay only authenticates the Relay API Key.
  */
-class VfsProviderKeyProvisioner(
+class VfsRelayApiKeyProvisioner(
     private val client: OkHttpClient = defaultClient(),
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) {
     fun targetOf(
         server: VfsRelayServer,
-        relayToken: String,
+        apiKey: String,
     ): RelayServerTarget {
         val canonical = RelayServerValidation.canonicalHttpsBaseUrl(server.baseUrl)
             ?: throw RelayProvisionException(
@@ -56,79 +51,56 @@ class VfsProviderKeyProvisioner(
                 "The Relay URL must be a full HTTPS base such as https://host/relay/v1.",
                 false,
             )
-        val token = RelayServerValidation.normalizeToken(relayToken)
+        val key = RelayServerValidation.normalizeApiKey(apiKey)
             ?: throw RelayProvisionException(
-                "INVALID_TOKEN",
-                "The Relay token is missing or invalid. Edit the Relay Server.",
+                "INVALID_API_KEY",
+                "The Relay API Key is missing or invalid. Edit the Relay Server.",
                 false,
             )
         return RelayServerTarget(
             serverId = server.id,
             name = server.name,
             canonicalBase = canonical,
-            relayToken = token,
+            apiKey = key,
         )
     }
 
-    fun issue(
-        target: RelayServerTarget,
-        deviceId: String,
-        deviceSecret: ByteArray,
-        deviceName: String,
-    ): ProviderKeyIssue {
-        val body =
-            buildJsonObject {
-                put("deviceId", deviceId)
-                put("name", deviceName.take(64))
-                put("deviceSecret", RelayBase64.encodeUrl(deviceSecret))
-            }.toString().toRequestBody(JSON)
+    fun me(target: RelayServerTarget): RelayDeviceIdentity {
         val request =
             Request.Builder()
-                .url(providerKeysUrl(target.canonicalBase))
-                .header("Authorization", "Bearer ${target.relayToken}")
+                .url(meUrl(target.canonicalBase))
+                .header("Authorization", "Bearer ${target.apiKey}")
                 .header("Accept", "application/json")
-                .post(body)
+                .get()
                 .build()
         val (status, text) = execute(request)
         if (status !in 200..299) throw provisionError(status, text)
-        return parseIssueResponse(text, deviceId)
-    }
-
-    fun parseIssueResponse(
-        text: String,
-        deviceId: String,
-    ): ProviderKeyIssue {
-        val obj = parseObject(text)
-            ?: throw RelayProvisionException("PROTOCOL_ERROR", "Relay Server returned an invalid Provider key response.", false)
-        val providerKey = string(obj, "providerKey")
-        val providerKeyId = string(obj, "providerKeyId")
+        val obj =
+            parseObject(text)
+                ?: throw RelayProvisionException("PROTOCOL_ERROR", "Relay Server returned an invalid device response.", false)
         val relayId = string(obj, "relayId")
-        val returnedDevice = string(obj, "deviceId") ?: deviceId
-        if (providerKey == null || !providerKey.startsWith("wsk_")) {
-            throw RelayProvisionException("PROTOCOL_ERROR", "Relay Server returned a malformed Provider key.", false)
+        val deviceId = string(obj, "deviceId")
+        val apiKeyId = string(obj, "apiKeyId")
+        val name = string(obj, "name").orEmpty()
+        if (relayId.isNullOrBlank() || !relayId.startsWith("rl_")) {
+            throw RelayProvisionException("PROTOCOL_ERROR", "Relay Server returned a malformed relay id.", false)
         }
-        if (providerKeyId == null || RelayBase64.decodeUrl(providerKeyId)?.size != 16) {
-            throw RelayProvisionException("PROTOCOL_ERROR", "Relay Server returned a malformed Provider key id.", false)
+        if (deviceId.isNullOrBlank()) {
+            throw RelayProvisionException("PROTOCOL_ERROR", "Relay Server returned a malformed device id.", false)
         }
-        if (relayId.isNullOrBlank() || returnedDevice != deviceId) {
-            throw RelayProvisionException("PROTOCOL_ERROR", "Relay Server returned a mismatched relay identity.", false)
+        if (apiKeyId == null || RelayBase64.decodeUrl(apiKeyId)?.size != 16) {
+            throw RelayProvisionException("PROTOCOL_ERROR", "Relay Server returned a malformed API key id.", false)
         }
-        if (RelayBase64.decodeUrl(providerKey.removePrefix("wsk_"))?.size != 32) {
-            throw RelayProvisionException("PROTOCOL_ERROR", "Relay Server returned a malformed Provider key.", false)
-        }
-        return ProviderKeyIssue(
-            providerKey = providerKey,
-            providerKeyId = providerKeyId,
+        return RelayDeviceIdentity(
             relayId = relayId,
-            deviceId = returnedDevice,
-            createdAt = long(obj, "createdAt") ?: System.currentTimeMillis(),
-            expiresAt = long(obj, "expiresAt"),
+            deviceId = deviceId,
+            name = name,
+            apiKeyId = apiKeyId,
         )
     }
 
     fun postLink(
         target: RelayServerTarget,
-        providerKey: String,
         linkId: String,
     ) {
         val body =
@@ -138,7 +110,7 @@ class VfsProviderKeyProvisioner(
         val request =
             Request.Builder()
                 .url(linksUrl(target.canonicalBase))
-                .header("Authorization", "Bearer $providerKey")
+                .header("Authorization", "Bearer ${target.apiKey}")
                 .header("Accept", "application/json")
                 .post(body)
                 .build()
@@ -147,16 +119,16 @@ class VfsProviderKeyProvisioner(
         val code = parseObject(text)?.let { string(it, "code") }
         throw when {
             status == 409 || code == "LINK_OWNED" ->
-                RelayProvisionException("LINK_OWNED", "This Share belongs to another device. Create a new Share.", false)
+                RelayProvisionException("LINK_OWNED", "This Link belongs to another device. Create a new Link.", false)
 
             status == 410 || code == "REVOKED" ->
-                RelayProvisionException("LINK_REVOKED", "This Share was revoked. Create a new Share.", false)
+                RelayProvisionException("LINK_REVOKED", "This Link was revoked. Create a new Link.", false)
 
             code == "LINK_LIMIT" ->
-                RelayProvisionException("LINK_LIMIT", "This Relay Server is already at its Share limit. Revoke a Share first.", false)
+                RelayProvisionException("LINK_LIMIT", "This Relay Server is already at its Link limit. Revoke a Link first.", false)
 
             status == 429 ->
-                RelayProvisionException("RATE_LIMITED", "The Relay Server is rate limiting Share creation. Try again shortly.", true)
+                RelayProvisionException("RATE_LIMITED", "The Relay Server is rate limiting Link creation. Try again shortly.", true)
 
             status == 503 ->
                 RelayProvisionException("RELAY_UNAVAILABLE", "The Relay Server is unavailable. Try again.", true)
@@ -177,35 +149,14 @@ class VfsProviderKeyProvisioner(
             status == 401 ->
                 RelayProvisionException(
                     "AUTH",
-                    "The Relay Server rejected this token. Edit the Relay Server and check the token.",
-                    false,
-                )
-
-            code == "CAPABILITY_REQUIRED" ->
-                RelayProvisionException(
-                    "CAPABILITY_REQUIRED",
-                    "This Relay Server has not enabled Share Key VFS.",
-                    false,
-                )
-
-            code == "DEVICE_AUTH" ->
-                RelayProvisionException(
-                    "DEVICE_AUTH",
-                    "This device's secret does not match the Relay Server record. Use Reset VFS data to create a new device identity and Share.",
+                    "The Relay Server rejected this Relay API Key. Edit the Relay Server and check the API Key.",
                     false,
                 )
 
             code == "DEVICE_REVOKED" ->
                 RelayProvisionException(
                     "DEVICE_REVOKED",
-                    "This device was revoked on the Relay Server. Use Reset VFS data to create a new device identity and Share.",
-                    false,
-                )
-
-            code == "ROTATE_REQUIRED" ->
-                RelayProvisionException(
-                    "ROTATE_REQUIRED",
-                    "The Relay Server requires a new Provider key. Update WonderSing, then reopen VFS.",
+                    "This device was revoked on the Relay Server. Add a new device there and enter its Relay API Key.",
                     false,
                 )
 
@@ -224,7 +175,7 @@ class VfsProviderKeyProvisioner(
                 )
 
             status == 429 ->
-                RelayProvisionException("RATE_LIMITED", "The Relay Server is rate limiting key issuance. Try again shortly.", true)
+                RelayProvisionException("RATE_LIMITED", "The Relay Server is rate limiting requests. Try again shortly.", true)
 
             status in 500..599 ->
                 RelayProvisionException(
@@ -235,8 +186,8 @@ class VfsProviderKeyProvisioner(
 
             else ->
                 RelayProvisionException(
-                    "PROVIDER_KEY_FAILED",
-                    detail ?: "Could not get a Provider key (HTTP $status).",
+                    "RELAY_REQUEST_FAILED",
+                    detail ?: "Could not talk to the Relay Server (HTTP $status).",
                     false,
                 )
         }
@@ -267,19 +218,10 @@ class VfsProviderKeyProvisioner(
         name: String,
     ): String? = (obj[name] as? JsonPrimitive)?.takeIf { it.isString }?.content
 
-    private fun long(
-        obj: JsonObject,
-        name: String,
-    ): Long? {
-        val primitive = obj[name] as? JsonPrimitive ?: return null
-        if (primitive.isString) return null
-        return primitive.longOrNull
-    }
-
     companion object {
         private val JSON = "application/json; charset=utf-8".toMediaType()
 
-        fun providerKeysUrl(baseUrl: String): String = "${baseUrl.trimEnd('/')}/provider-keys"
+        fun meUrl(baseUrl: String): String = "${baseUrl.trimEnd('/')}/me"
 
         fun linksUrl(baseUrl: String): String = "${baseUrl.trimEnd('/')}/links"
 

@@ -35,7 +35,7 @@ class RelayServerNoMcpTest {
             )
         for (path in listOf(
             "src/main/java/io/nekohasekai/sfa/vfs/relay/VfsRelayRuntime.kt",
-            "src/main/java/io/nekohasekai/sfa/vfs/relay/VfsProviderKeyProvisioner.kt",
+            "src/main/java/io/nekohasekai/sfa/vfs/relay/VfsRelayApiKeyProvisioner.kt",
             "src/main/java/io/nekohasekai/sfa/vfs/relay/RelayStore.kt",
             "src/main/java/io/nekohasekai/sfa/compose/screen/settings/VfsScreen.kt",
             "src/main/java/io/nekohasekai/sfa/compose/screen/settings/VfsRelayServersScreen.kt",
@@ -99,7 +99,7 @@ class RelayServerNoMcpTest {
                 "share_files_server_name",
                 "share_files_server_url",
                 "share_files_server_url_help",
-                "share_files_server_token",
+                "share_files_server_api_key",
                 "share_files_no_server",
                 "share_files_server_has_shares",
                 "share_files_server_delete_title",

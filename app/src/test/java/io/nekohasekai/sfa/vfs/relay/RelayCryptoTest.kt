@@ -235,26 +235,11 @@ class RelayCryptoTest {
             "76317c6348467963335231646e6434655870376648312d66777c736563726574",
             RelayBase64.hex(VfsShareAad.shareSecret("cHFyc3R1dnd4eXp7fH1-fw").toByteArray(Charsets.UTF_8)),
         )
-        val base = "https://clawdy-mini.tailf665f5.ts.net"
-        val hook = "hk_0123456789abcdef0123456789abcdef"
-        val device = "7d444840-9dc0-11e0-9b7a-0800200c9a66"
         assertEquals(
-            "76317c68747470733a2f2f636c617764792d6d696e692e7461696c6636363566352e74732e6e65747c686b5f30313233343536373839616263646566303132333435363738396162636465667c37643434343834302d396463302d313165302d396237612d3038303032303063396136367c646576696365536563726574",
+            "76317c72656c61795365727665727c7365727665722d317c6170694b6579",
             RelayBase64.hex(
-                VfsShareAad.deviceSecret(base, hook, device).toByteArray(Charsets.UTF_8),
+                VfsShareAad.relayServerApiKey("server-1").toByteArray(Charsets.UTF_8),
             ),
-        )
-        assertEquals(
-            "76317c68747470733a2f2f636c617764792d6d696e692e7461696c6636363566352e74732e6e65747c686b5f30313233343536373839616263646566303132333435363738396162636465667c37643434343834302d396463302d313165302d396237612d3038303032303063396136367c70726f76696465724b65797c4d4445794d7a51314e6a63344f546f375044302d5030",
-            RelayBase64.hex(
-                VfsShareAad
-                    .providerKey(base, hook, device, "MDEyMzQ1Njc4OTo7PD0-P0")
-                    .toByteArray(Charsets.UTF_8),
-            ),
-        )
-        assertTrue(
-            RelayBase64.hex(VfsShareAad.pendingDeviceSecret(base, device).toByteArray(Charsets.UTF_8))
-                .endsWith("7c646576696365536563726574"),
         )
     }
 

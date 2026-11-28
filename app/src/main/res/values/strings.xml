@@ -127,7 +127,7 @@
     <string name="share_files_cancel">Cancel</string>
     <string name="share_files_reset">Reset Links</string>
     <string name="share_files_reset_title">Reset Links on this Relay Server?</string>
-    <string name="share_files_reset_help">Drops every Link on this Relay Server and deletes their local keys. The Relay Server, token and device identity stay; clients must pair again.</string>
+    <string name="share_files_reset_help">Drops every Link on this Relay Server and deletes their local keys. The Relay Server and its Relay API Key stay; clients must pair again.</string>
     <string name="share_files_reset_confirm">Reset Links</string>
     <string name="share_files_add_server">Add Relay</string>
     <string name="share_files_add_server_title">Add Relay</string>
@@ -135,8 +135,8 @@
     <string name="share_files_server_name">Name</string>
     <string name="share_files_server_url">Relay URL</string>
     <string name="share_files_server_url_help">Copy the Relay URL from the Relay page (ends with /relay/v1).</string>
-    <string name="share_files_server_token">Relay token</string>
-    <string name="share_files_server_token_keep">Leave blank to keep the current token.</string>
+    <string name="share_files_server_api_key">Relay API Key</string>
+    <string name="share_files_server_api_key_keep">Leave blank to keep the current API Key.</string>
     <string name="share_files_no_server">Add a Relay to start.</string>
     <string name="share_files_server_has_shares">This Relay still has Links. Reset Links from its menu first.</string>
     <string name="share_files_edit">Edit</string>
@@ -144,7 +144,7 @@
     <string name="share_files_save">Save</string>
     <string name="share_files_add">Add</string>
     <string name="share_files_server_delete_title">Delete this Relay?</string>
-    <string name="share_files_server_delete_help">Its local token and Provider key are removed. This does not revoke remote Links.</string>
+    <string name="share_files_server_delete_help">Its local Relay API Key is removed. This does not revoke remote Links.</string>
     <string name="share_files_pairing_title">Pairing</string>
     <string name="share_files_pairing_expired">This code expired. Show the pairing line again.</string>
     <string name="share_files_pairing_line">Use \"$HOME/bin/vfsc\" to access my shared files: Link ID=%1$s, Pair Code=%2$s.</string>
@@ -181,7 +181,7 @@
     <string name="vfs_share_relay">Relay: %1$s</string>
     <string name="vfs_test_connection">Test connection</string>
     <string name="vfs_testing">Testing…</string>
-    <string name="vfs_test_ok">Relay Server reachable; token accepted.</string>
+    <string name="vfs_test_ok">Relay Server reachable; Relay API Key accepted.</string>
     <string name="vfs_no_server">No Relay Server configured.</string>
     <string name="vfs_card_no_server">No Relay Server</string>
     <string name="vfs_all_links_stopped">All Links stopped</string>

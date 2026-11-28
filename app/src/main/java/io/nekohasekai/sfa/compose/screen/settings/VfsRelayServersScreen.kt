@@ -356,11 +356,11 @@ fun VfsRelayServersScreen(navController: NavController) {
                 showAddServer = false
                 serverDialogError = null
             },
-            onSubmit = { name, url, token ->
+            onSubmit = { name, url, apiKey ->
                 scope.launch {
                     busy = true
                     serverDialogError = null
-                    VfsRelayRuntime.addServer(context, name, url, token)
+                    VfsRelayRuntime.addServer(context, name, url, apiKey)
                         .onSuccess {
                             showAddServer = false
                             message = null
@@ -381,11 +381,11 @@ fun VfsRelayServersScreen(navController: NavController) {
                 editServer = null
                 serverDialogError = null
             },
-            onSubmit = { name, url, token ->
+            onSubmit = { name, url, apiKey ->
                 scope.launch {
                     busy = true
                     serverDialogError = null
-                    VfsRelayRuntime.updateServer(context, server.id, name, url, token.takeIf { it.isNotBlank() })
+                    VfsRelayRuntime.updateServer(context, server.id, name, url, apiKey.takeIf { it.isNotBlank() })
                         .onSuccess {
                             editServer = null
                             message = null
@@ -462,12 +462,12 @@ private fun ServerEditorDialog(
     error: String?,
     busy: Boolean,
     onDismiss: () -> Unit,
-    onSubmit: (name: String, url: String, token: String) -> Unit,
+    onSubmit: (name: String, url: String, apiKey: String) -> Unit,
 ) {
     val editing = initial != null
     var name by remember(initial) { mutableStateOf(initial?.name.orEmpty()) }
     var url by remember(initial) { mutableStateOf(initial?.endpoint.orEmpty()) }
-    var token by remember(initial) { mutableStateOf("") }
+    var apiKey by remember(initial) { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
@@ -500,16 +500,16 @@ private fun ServerEditorDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it.trim() },
-                    label = { Text(stringResource(R.string.share_files_server_token)) },
+                    value = apiKey,
+                    onValueChange = { apiKey = it.trim() },
+                    label = { Text(stringResource(R.string.share_files_server_api_key)) },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (editing) {
                     Text(
-                        text = stringResource(R.string.share_files_server_token_keep),
+                        text = stringResource(R.string.share_files_server_api_key_keep),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -521,8 +521,8 @@ private fun ServerEditorDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onSubmit(name, url, token) },
-                enabled = !busy && name.isNotBlank() && url.isNotBlank() && (editing || token.isNotBlank()),
+                onClick = { onSubmit(name, url, apiKey) },
+                enabled = !busy && name.isNotBlank() && url.isNotBlank() && (editing || apiKey.isNotBlank()),
             ) {
                 Text(stringResource(if (editing) R.string.share_files_save else R.string.share_files_add))
             }

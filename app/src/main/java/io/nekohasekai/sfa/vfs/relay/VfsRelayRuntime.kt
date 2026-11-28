@@ -79,7 +79,6 @@ data class VfsPairingUi(
  * ack where the contract requires it; the Pairing Code itself stays in memory.
  */
 object VfsRelayRuntime {
-    private const val PROVIDER_KEY_NAME = "WonderSing"
     private const val SHARE_FILE_NAME = "relay/shares-v3.json"
     private const val SERVER_FILE_NAME = "relay/servers.json"
     private const val CONTROL_TIMEOUT_MS = 5_000L
@@ -118,15 +117,14 @@ object VfsRelayRuntime {
 
     @Volatile private var appContext: Context? = null
     @Volatile private var egressInstance: VfsRelayEgress? = null
-    @Volatile private var provisionerInstance: VfsProviderKeyProvisioner? = null
+    @Volatile private var provisionerInstance: VfsRelayApiKeyProvisioner? = null
     @Volatile private var shareStore: VfsShareStore? = null
     @Volatile private var shareRepository: VfsShareRepository? = null
     @Volatile private var storeBlocked = false
     @Volatile private var serverStore: VfsRelayServerStore? = null
-    @Volatile private var deviceSecretStore: VfsDeviceSecretStore? = null
     @Volatile private var client: VfsRelayClient? = null
     @Volatile private var target: RelayServerTarget? = null
-    @Volatile private var providerKey: String? = null
+    @Volatile private var relayApiKey: String? = null
     @Volatile private var clientGeneration = 0
     @Volatile private var manualClose = false
     @Volatile private var attachedToService = false
@@ -149,10 +147,9 @@ object VfsRelayRuntime {
             shareStore = shares
             shareRepository = VfsShareRepository(shares)
             serverStore = VfsRelayServerStore(File(base, SERVER_FILE_NAME), cipher)
-            deviceSecretStore = VfsDeviceSecretStore(File(base, "relay"), cipher)
             val egress = VfsRelayEgress.create(app)
             egressInstance = egress
-            provisionerInstance = VfsProviderKeyProvisioner(egress.httpClient())
+            provisionerInstance = VfsRelayApiKeyProvisioner(egress.httpClient())
             appContext = app
             try {
                 publishServers()
@@ -221,12 +218,12 @@ object VfsRelayRuntime {
         context: Context,
         name: String,
         url: String,
-        token: String,
+        apiKey: String,
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 ensure(context)
-                serverStore!!.addServer(name, url, token)
+                serverStore!!.addServer(name, url, apiKey)
                 publishServers()
             }
         }
@@ -236,12 +233,12 @@ object VfsRelayRuntime {
         serverId: String,
         name: String,
         url: String,
-        token: String?,
+        apiKey: String?,
     ): Result<Unit> =
         withContext(Dispatchers.IO) {
             runCatching {
                 ensure(context)
-                serverStore!!.updateServer(serverId, name, url, token)
+                serverStore!!.updateServer(serverId, name, url, apiKey)
                 publishServers()
             }
         }
@@ -380,9 +377,8 @@ object VfsRelayRuntime {
         }
 
     /**
-     * Verifies a saved Relay Server without creating a Share or opening the
-     * provider socket. The token and device identity only reach the configured
-     * Relay origin.
+     * Verifies a saved Relay Server without creating a Link or opening the
+     * provider socket. The Relay API Key only reaches the configured origin.
      */
     suspend fun testServer(
         context: Context,
@@ -396,38 +392,31 @@ object VfsRelayRuntime {
                 val server =
                     settings.server(serverId)
                         ?: throw RelayProvisionException("NO_SERVER", "Relay Server not found.", false)
-                val token =
-                    serverStore!!.openToken(server)
+                val apiKey =
+                    serverStore!!.openApiKey(server)
                         ?: throw RelayProvisionException(
-                            "INVALID_TOKEN",
-                            "Could not read this Relay Server's token. Edit the Relay Server and enter the token again.",
+                            "INVALID_API_KEY",
+                            "Could not read this Relay Server's API Key. Edit the Relay Server and enter the API Key again.",
                             false,
                         )
-                val target = provisioner().targetOf(server, token)
-                val deviceId = serverStore!!.relayDeviceId()
+                val target = provisioner().targetOf(server, apiKey)
+                val identity =
+                    withContext(Dispatchers.IO) {
+                        provisioner().me(target)
+                    }
                 val account =
-                    settings.accounts.firstOrNull {
-                        it.serverId == serverId && it.canonicalBase == target.canonicalBase
-                    }
-                val secret =
-                    if (account != null) {
-                        deviceSecretStore!!.existing(target.canonicalBase, account.relayId, deviceId)
-                            ?: deviceSecretStore!!.getOrCreatePending(
-                                serverId,
-                                target.canonicalBase,
-                                deviceId,
-                            )
-                    } else {
-                        deviceSecretStore!!.getOrCreatePending(
-                            serverId,
-                            target.canonicalBase,
-                            deviceId,
-                        )
-                    }
-                try {
-                    provisioner().issue(target, deviceId, secret, providerName())
-                } finally {
-                    secret.fill(0)
+                    VfsRelayAccount(
+                        serverId = server.id,
+                        relayId = identity.relayId,
+                        canonicalBase = target.canonicalBase,
+                        deviceId = identity.deviceId,
+                        apiKeyId = identity.apiKeyId,
+                        createdAt =
+                            settings.accounts.firstOrNull { it.serverId == serverId }?.createdAt
+                                ?: System.currentTimeMillis(),
+                    )
+                serverStore!!.update { current ->
+                    current.withAccount(server.id, identity.relayId, target.canonicalBase, account)
                 }
                 Unit
             }
@@ -460,69 +449,35 @@ object VfsRelayRuntime {
                     true,
                 )
             }
-            val relayToken =
-                serverStore!!.openToken(server)
+            val apiKey =
+                serverStore!!.openApiKey(server)
                     ?: throw RelayProvisionException(
-                        "INVALID_TOKEN",
-                        "Could not read this Relay Server's token. Edit the Relay Server and enter the token again.",
+                        "INVALID_API_KEY",
+                        "Could not read this Relay Server's API Key. Edit the Relay Server and enter the API Key again.",
                         false,
                     )
-            val resolved = provisioner().targetOf(server, relayToken)
-            val deviceId = serverStore!!.relayDeviceId()
+            val resolved = provisioner().targetOf(server, apiKey)
             val account =
                 serverStore!!.account(resolved.serverId)
                     ?.takeIf { it.canonicalBase == resolved.canonicalBase }
-            val deviceSecret =
-                if (account != null) {
-                    deviceSecretStore!!.existing(resolved.canonicalBase, account.relayId, deviceId)
-                        ?: deviceSecretStore!!.getOrCreatePending(
-                            resolved.serverId,
-                            resolved.canonicalBase,
-                            deviceId,
-                        )
-                } else {
-                    deviceSecretStore!!.getOrCreatePending(
-                        resolved.serverId,
-                        resolved.canonicalBase,
-                        deviceId,
-                    )
-                }
-            val issue =
+            val identity =
                 withContext(Dispatchers.IO) {
-                    provisioner().issue(resolved, deviceId, deviceSecret, providerName())
+                    provisioner().me(resolved)
                 }
-            val promoted =
-                deviceSecretStore!!.promotePending(
-                    resolved.serverId,
-                    resolved.canonicalBase,
-                    issue.relayId,
-                    deviceId,
-                    deviceSecret,
-                )
-            val sealedKey =
-                serverStore!!.sealProviderKey(
-                    resolved.canonicalBase,
-                    issue.relayId,
-                    deviceId,
-                    issue.providerKeyId,
-                    issue.providerKeyBytes(),
-                )
             val newAccount =
                 VfsRelayAccount(
                     serverId = resolved.serverId,
-                    relayId = issue.relayId,
+                    relayId = identity.relayId,
                     canonicalBase = resolved.canonicalBase,
-                    deviceId = deviceId,
-                    providerKeyId = issue.providerKeyId,
-                    providerKeyCiphertext = sealedKey,
-                    createdAt = account?.createdAt ?: issue.createdAt,
-                    rotatedAt = account?.let { issue.createdAt },
+                    deviceId = identity.deviceId,
+                    apiKeyId = identity.apiKeyId,
+                    createdAt = account?.createdAt ?: System.currentTimeMillis(),
                 )
             val latest =
                 serverStore!!.update { current ->
                     current.withAccount(
                         resolved.serverId,
-                        issue.relayId,
+                        identity.relayId,
                         resolved.canonicalBase,
                         newAccount,
                     )
@@ -540,7 +495,7 @@ object VfsRelayRuntime {
                 return@withLock
             }
             target = resolved
-            providerKey = issue.providerKey
+            relayApiKey = apiKey
             lastInboundAt = System.currentTimeMillis()
             manualClose = false
             if (RelayForegroundGuard.blocked(started = true, serviceActive = VfsSharingService.isActive())) {
@@ -550,14 +505,13 @@ object VfsRelayRuntime {
                     true,
                 )
             }
-            openSocket(context, resolved, issue.providerKey, auto)
-            promoted.fill(0)
+            openSocket(context, resolved, apiKey, auto)
         }
 
     private suspend fun openSocket(
         context: Context,
         target: RelayServerTarget,
-        key: String,
+        apiKey: String,
         auto: Boolean,
     ) {
         val url = relayProviderUrl(target.canonicalBase)
@@ -571,7 +525,7 @@ object VfsRelayRuntime {
         val created =
             VfsRelayClient(
                 relayUrl = url,
-                providerKey = key,
+                apiKey = apiKey,
                 client = egress().relayClient(),
                 listener =
                     object : VfsRelayClientListener {
@@ -694,11 +648,11 @@ object VfsRelayRuntime {
                     record
                 }
             if (prepared.registrationState != VfsShareRecord.STATE_REGISTERED || prepared.registeredAt == null) {
-                val key = providerKey ?: continue
+                if (relayApiKey == null) continue
                 target?.let { current ->
                     runCatching {
                         withContext(Dispatchers.IO) {
-                            provisioner().postLink(current, key, prepared.linkId)
+                            provisioner().postLink(current, prepared.linkId)
                         }
                     }
                         .onSuccess {
@@ -766,10 +720,10 @@ object VfsRelayRuntime {
                     }
 
                     "LINK_UNKNOWN" -> {
-                        if (!retried && providerKey != null && target != null) {
+                        if (!retried && relayApiKey != null && target != null) {
                             runCatching {
                                 withContext(Dispatchers.IO) {
-                                    provisioner().postLink(target!!, providerKey!!, updated.linkId)
+                                    provisioner().postLink(target!!, updated.linkId)
                                 }
                             }
                                 .onSuccess {
@@ -935,18 +889,9 @@ object VfsRelayRuntime {
             _state.value =
                 VfsRelayState.Error(
                     "This device was revoked on the Relay Server.",
-                    "Reset VFS data and create a new Share. Administrator deletion permanently revokes this device.",
-                    resetRecommended = true,
+                    "Add a new device on the Relay Server and enter its Relay API Key.",
                 )
             VfsSharingService.stop(context)
-            return
-        }
-        if (code != null && RelayCloseCodes.isSuspend(code)) {
-            _state.value =
-                VfsRelayState.Error(
-                    "The Relay Server suspended Share Key VFS for this token.",
-                    "Check the Relay Server settings, then reopen VFS.",
-                )
             return
         }
         val settings = serverStore?.load() ?: return
@@ -996,7 +941,7 @@ object VfsRelayRuntime {
         val retryable =
             !(message.contains("revoked", ignoreCase = true) ||
                 message.contains("suspended", ignoreCase = true) ||
-                message.contains("token", ignoreCase = true))
+                message.contains("api key", ignoreCase = true))
         if (settings?.desiredConnected == true && retryable) {
             scheduleReconnect(context, message)
         } else {
@@ -1473,7 +1418,7 @@ object VfsRelayRuntime {
                     serverId = server.id,
                     relayId = account?.relayId.orEmpty(),
                     canonicalBase = server.baseUrl,
-                    deviceId = account?.deviceId ?: serverStore!!.relayDeviceId(),
+                    deviceId = account?.deviceId.orEmpty(),
                     selectedUris = selectedUris,
                 )
             secret.fill(0)
@@ -2062,8 +2007,8 @@ object VfsRelayRuntime {
     }
 
     /**
-     * Drops every Link bound to one Relay Server. Server settings, token,
-     * account and provider key stay; clients must pair again.
+     * Drops every Link bound to one Relay Server. Server settings and the
+     * device account stay; clients must pair again.
      */
     suspend fun resetLinksForServer(
         context: Context,
@@ -2123,7 +2068,7 @@ object VfsRelayRuntime {
             client?.close(1000, "share files reset")
             client = null
             target = null
-            providerKey = null
+            relayApiKey = null
             linkGate.clear()
             val app = appContext ?: context.applicationContext
             val vfs = File(app.noBackupFilesDir, "vfs")
@@ -2143,7 +2088,6 @@ object VfsRelayRuntime {
                 shareStore = null
                 shareRepository = null
                 serverStore = null
-                deviceSecretStore = null
             }
             ensure(app)
             _state.value = VfsRelayState.Idle
@@ -2177,8 +2121,10 @@ object VfsRelayRuntime {
         val settings = runCatching { serverStore?.load() }.getOrNull()
         val selected = settings?.selectedServer()
         val records = runCatching { repository().load() }.getOrNull() ?: return
+        val serverIds = settings?.servers?.map { it.id }?.toSet().orEmpty()
+        val visible = records.filter { it.serverId in serverIds }
         val views =
-            records.map { record ->
+            visible.map { record ->
                 VfsRelayShareView(
                     shareId = record.shareId,
                     serverId = record.serverId,
@@ -2294,7 +2240,7 @@ object VfsRelayRuntime {
             true,
         )
 
-    private fun provisioner(): VfsProviderKeyProvisioner =
+    private fun provisioner(): VfsRelayApiKeyProvisioner =
         provisionerInstance ?: throw RelayProvisionException(
             "EGRESS_UNAVAILABLE",
             "VFS is not initialized yet. Try again.",
@@ -2303,10 +2249,7 @@ object VfsRelayRuntime {
 
     private fun isResetRecommended(error: Throwable): Boolean =
         error is RelayProvisionException &&
-            error.code in setOf("DEVICE_REVOKED", "DEVICE_AUTH", "SHARE_STORE_CORRUPT")
-
-    private fun providerName(): String =
-        Build.MODEL?.takeIf { it.isNotBlank() }?.take(64) ?: PROVIDER_KEY_NAME
+            error.code in setOf("DEVICE_REVOKED", "SHARE_STORE_CORRUPT")
 
     private data class CachedResponse(
         val json: String,

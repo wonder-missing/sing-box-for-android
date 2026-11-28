@@ -10,11 +10,8 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** New-path close codes. The old VfsCloseCodes.isTerminal must not be reused. */
 object RelayCloseCodes {
-    const val SUSPENDED = 4401
     const val DEVICE_MISMATCH_HANDSHAKE = 4403
     const val REPLACED = 4404
-    const val KEY_EXPIRED = 4412
-    const val KEY_ROTATED = 4413
     const val REVOKED = 4414
     const val RATE_LIMITED = 4429
     const val GOING_AWAY = 1001
@@ -22,10 +19,7 @@ object RelayCloseCodes {
 
     fun isPermanent(code: Int): Boolean = code == REVOKED || code == DEVICE_MISMATCH_HANDSHAKE
 
-    fun isReconnect(code: Int): Boolean =
-        code == REPLACED || code == KEY_EXPIRED || code == KEY_ROTATED || code == 1000
-
-    fun isSuspend(code: Int): Boolean = code == SUSPENDED
+    fun isReconnect(code: Int): Boolean = code == REPLACED || code == 1000
 }
 
 fun relayProviderUrl(baseUrl: String): String? {
@@ -56,7 +50,7 @@ interface VfsRelayClientListener {
  */
 class VfsRelayClient(
     private val relayUrl: String,
-    private val providerKey: String,
+    private val apiKey: String,
     private val listener: VfsRelayClientListener,
     private val client: OkHttpClient = defaultClient(),
 ) {
@@ -69,7 +63,7 @@ class VfsRelayClient(
         val request =
             Request.Builder()
                 .url(relayUrl)
-                .header("Authorization", "Bearer $providerKey")
+                .header("Authorization", "Bearer $apiKey")
                 .header("Accept", "*/*")
                 .build()
         val created =

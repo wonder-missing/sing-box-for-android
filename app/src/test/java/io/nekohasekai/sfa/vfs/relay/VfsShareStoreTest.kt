@@ -117,22 +117,6 @@ class VfsShareStoreTest {
     }
 
     @Test
-    fun deviceSecretIsStablePromotedAndServerScoped() {
-        val store = VfsDeviceSecretStore(File(temp.root, "relay"), cipher)
-        val first = store.getOrCreatePending("server-1", "https://relay.example/relay/v1", "device-1")
-        val again = store.getOrCreatePending("server-1", "https://relay.example/relay/v1", "device-1")
-        assertArrayEquals(first, again)
-        assertEquals(32, first.size)
-        assertNull(store.existing("https://relay.example/relay/v1", "relay-1", "device-1"))
-
-        store.promotePending("server-1", "https://relay.example/relay/v1", "relay-1", "device-1", first)
-        assertArrayEquals(first, store.existing("https://relay.example/relay/v1", "relay-1", "device-1"))
-        assertNull(store.existing("https://other.example/relay/v1", "relay-1", "device-1"))
-        val pendingFile = File(temp.root, "relay/pending/server-1")
-        assertTrue(pendingFile.listFiles().orEmpty().isEmpty())
-    }
-
-    @Test
     fun pairStateTransitionsBumpEpochAndKeepTheSameShareKey() {
         val store = VfsShareStore(File(temp.root, "relay/shares-v3.json"), cipher)
         val record =
@@ -175,21 +159,24 @@ class VfsRelayServerStoreTest {
     val temp = TemporaryFolder()
 
     private val cipher = FakeVfsShareCipher()
+    private val keyOne = "rak_" + "A".repeat(43)
+    private val keyTwo = "rak_" + "B".repeat(43)
+    private val keyThree = "rak_" + "C".repeat(43)
 
     private fun store(file: File = File(temp.root, "relay/servers.json")) =
         VfsRelayServerStore(file, cipher, clock = { 42L })
 
     @Test
-    fun addSelectEditDeleteAndTokenEncryptionRoundTrip() {
+    fun addSelectEditDeleteAndApiKeyEncryptionRoundTrip() {
         val file = File(temp.root, "relay/servers.json")
         val store = store(file)
-        val first = store.addServer("Mini", "https://relay.example/relay/v1", "relay_token_one")
+        val first = store.addServer("Mini", "https://relay.example/relay/v1", keyOne)
         assertEquals("https://relay.example/relay/v1", first.baseUrl)
-        assertEquals("relay_token_one", store.openToken(first))
-        assertNotEquals("relay_token_one", first.tokenCiphertext)
+        assertEquals(keyOne, store.openApiKey(first))
+        assertNotEquals(keyOne, first.apiKeyCiphertext)
         assertEquals(first.id, store.load().selectedServerId)
 
-        val second = store.addServer("Backup", "https://backup.example:8443/relay/v1", "relay_token_two")
+        val second = store.addServer("Backup", "https://backup.example:8443/relay/v1", keyTwo)
         assertEquals(2, store.load().servers.size)
         store.selectServer(second.id)
         assertEquals(second.id, store.load().selectedServerId)
@@ -199,15 +186,15 @@ class VfsRelayServerStoreTest {
                 second.id,
                 "Backup 2",
                 "https://backup2.example/relay/v1",
-                "relay_token_three",
+                keyThree,
             )
         assertEquals("Backup 2", edited.name)
         assertEquals("https://backup2.example/relay/v1", edited.baseUrl)
-        assertEquals("relay_token_three", store.openToken(edited))
+        assertEquals(keyThree, store.openApiKey(edited))
 
-        val keptToken = store.updateServer(second.id, "Backup 3", "https://backup3.example/relay/v1", null)
-        assertEquals("relay_token_three", store.openToken(keptToken))
-        assertEquals("Backup 3", keptToken.name)
+        val keptKey = store.updateServer(second.id, "Backup 3", "https://backup3.example/relay/v1", null)
+        assertEquals(keyThree, store.openApiKey(keptKey))
+        assertEquals("Backup 3", keptKey.name)
 
         store.removeServer(second.id)
         assertEquals(listOf(first.id), store.load().servers.map { it.id })
@@ -215,20 +202,20 @@ class VfsRelayServerStoreTest {
     }
 
     @Test
-    fun rejectsNonHttpsOriginsAndNonRelayTokens() {
+    fun rejectsNonHttpsOriginsAndNonRelayApiKeys() {
         val store = store()
         for (url in listOf("http://relay.example/relay/v1", "https://relay.example", "https://relay.example/", "https://relay.example/relay/v1?x=1", "not a url")) {
             try {
-                store.addServer("Bad", url, "relay_ok")
+                store.addServer("Bad", url, keyOne)
                 throw AssertionError("expected invalid URL: $url")
             } catch (_: RelayStoreException) {
                 assertTrue(store.load().servers.isEmpty())
             }
         }
-        for (token in listOf("whsec_abc", "relay_", "relay_has space")) {
+        for (apiKey in listOf("whsec_abc", "relay_", "rak_", "rak_has space")) {
             try {
-                store.addServer("Bad", "https://relay.example/relay/v1", token)
-                throw AssertionError("expected invalid token: $token")
+                store.addServer("Bad", "https://relay.example/relay/v1", apiKey)
+                throw AssertionError("expected invalid API key: $apiKey")
             } catch (_: RelayStoreException) {
                 assertTrue(store.load().servers.isEmpty())
             }
@@ -236,48 +223,37 @@ class VfsRelayServerStoreTest {
     }
 
     @Test
-    fun relayDeviceIdIsStableAcrossReloads() {
-        val file = File(temp.root, "relay/servers.json")
-        val first = store(file).relayDeviceId()
-        assertTrue(first.isNotBlank())
-        assertEquals(first, store(file).relayDeviceId())
-        assertEquals(first, store(file).load().relayDeviceId)
-    }
-
-    @Test
-    fun providerKeyAndAccountRoundTripWithRelayIdAad() {
+    fun accountRoundTripAndRemoval() {
         val store = store()
-        val server = store.addServer("Mini", "https://relay.example/relay/v1", "relay_token")
-        val key = ByteArray(32) { (it + 1).toByte() }
+        val server = store.addServer("Mini", "https://relay.example/relay/v1", keyOne)
         val account =
             VfsRelayAccount(
                 serverId = server.id,
                 relayId = "relay-1",
                 canonicalBase = server.baseUrl,
-                deviceId = "device-1",
-                providerKeyId = "key-1",
-                providerKeyCiphertext =
-                    store.sealProviderKey(server.baseUrl, "relay-1", "device-1", "key-1", key),
+                deviceId = "dev-1",
+                apiKeyId = "key-1",
                 createdAt = 7L,
             )
         store.update { it.withAccount(server.id, "relay-1", server.baseUrl, account) }
         val loaded = store.load()
         assertEquals("relay-1", loaded.accounts.single().relayId)
-        assertArrayEquals(key, store.openProviderKey(loaded.accounts.single()))
+        assertEquals("dev-1", loaded.accounts.single().deviceId)
+        assertEquals("key-1", loaded.accounts.single().apiKeyId)
         assertEquals("relay-1", store.account(server.id)?.relayId)
         store.removeServer(server.id)
         assertTrue(store.load().accounts.isEmpty())
     }
 
     @Test
-    fun fullBaseAadUsesThePathAndV2ConfigIsIgnored() {
+    fun fullBaseAadUsesThePathAndV3ConfigIsIgnored() {
         val fullBase = "https://relay.example/relay/v1"
-        val aad = VfsShareAad.providerKey(fullBase, "relay-1", "device-1", "key-1")
-        assertTrue(aad.contains("/relay/v1"))
+        val aad = VfsShareAad.relayServerApiKey("server-1")
+        assertTrue(aad.contains("apiKey"))
         val file = File(temp.root, "relay/servers.json")
         file.parentFile.mkdirs()
         file.writeText(
-            "{\"v\":2,\"selectedServerId\":\"old\",\"desiredConnected\":true,\"servers\":[{\"id\":\"old\",\"name\":\"Old\",\"baseUrl\":\"https://relay.example\",\"tokenCiphertext\":\"x\",\"createdAt\":1}]}",
+            "{\"v\":3,\"selectedServerId\":\"old\",\"desiredConnected\":true,\"servers\":[{\"id\":\"old\",\"name\":\"Old\",\"baseUrl\":\"$fullBase\",\"tokenCiphertext\":\"x\",\"createdAt\":1}]}",
             Charsets.UTF_8,
         )
         val loaded = store(file).load()
@@ -307,7 +283,7 @@ class VfsRelayServerStoreTest {
     fun connectAccountSaveCannotOverwriteAConcurrentStop() {
         val file = File(temp.root, "relay/servers.json")
         val store = store(file)
-        val server = store.addServer("Mini", "https://relay.example/relay/v1", "relay_token")
+        val server = store.addServer("Mini", "https://relay.example/relay/v1", keyOne)
         store.update { it.copy(desiredConnected = true) }
         val account =
             VfsRelayAccount(
@@ -315,8 +291,7 @@ class VfsRelayServerStoreTest {
                 relayId = "relay-1",
                 canonicalBase = server.baseUrl,
                 deviceId = "device",
-                providerKeyId = "key",
-                providerKeyCiphertext = "blob",
+                apiKeyId = "key",
                 createdAt = 1L,
             )
 
@@ -340,7 +315,7 @@ class VfsRelayServerStoreTest {
     fun desiredConnectedFalseSurvivesARestartAfterStop() {
         val file = File(temp.root, "relay/servers.json")
         val store = store(file)
-        store.addServer("Mini", "https://relay.example/relay/v1", "relay_token")
+        store.addServer("Mini", "https://relay.example/relay/v1", keyOne)
         store.update { it.copy(desiredConnected = false) }
         assertFalse(store(file).load().desiredConnected)
     }
