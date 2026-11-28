@@ -257,11 +257,13 @@ object RelayServerValidation {
         return "$scheme://$authority$path"
     }
 
+    private val API_KEY_RE = Regex("^rak_[A-Za-z0-9_-]{43}$")
+
     fun normalizeApiKey(raw: String): String? {
         val key = raw.trim()
         if (key.isEmpty() || key.length > MAX_API_KEY) return null
         if (key.any { it == '\n' || it == '\r' || it.isWhitespace() }) return null
-        return key.takeIf { it.startsWith(API_KEY_PREFIX) && it.length > API_KEY_PREFIX.length }
+        return key.takeIf { API_KEY_RE.matches(it) }
     }
 
     fun cleanName(
