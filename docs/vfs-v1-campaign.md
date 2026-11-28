@@ -47,7 +47,7 @@
 | App 实现 | WonderSing `dev`；VFS 入口在首页 Dashboard 卡片，Relay 配置在 Settings → VFS Relay；682 JVM tests / 0 failures；Relay API Key 对话框与 Test connection 已本地渲染/连接生产 Relay 验证 |
 | 旧路径清理 | WonderSing `099a6bf`：删除旧 vfs provider/consent/MCP tool/flag，保留 Relay 复用的只读 source；JVM 830 → 681。Portal `3c91b21`：删除 vfsd、`/vfs/provider`、VFS MCP 工具，job 改为本机 `/work`；Portal 208 → 187，lint 通过，已部署 `~/.clawdy-portal`，`vfsc status` → socket/relay ok |
 | CLI | `vfsc`（Portal commit `3c91b21`）；安装到 `$HOME/bin/vfsc`；`--link` 选择器、`links`、`status --probe`、命令前后选项可用；Portal 187 用例绿 |
-| 真机 E2E | 待主人后续引导：B3 安装、新建设备/Relay API Key、Link/pair/list/read/Revoke/自动连接/离线/重启/Doze |
+| 真机 E2E | B3 安装后 Portal 已出现真实设备与 1 条 Link（新 Relay API Key 流程跑通）；待主人继续引导 pair/list/read/Revoke/自动连接/离线/重启/Doze |
 | Release | B3 已发布：`v1.15.0-alpha.13-wonder.B3`，commit `bf45e5d`；APK 35,282,674 B，sha256 `a8d903f348eb364650091ef5436b02a3b9b6c9b4a259849df0b00015538aca9f`；Portal `7820547`；Test 46161691887、Release 46162061609、notify 46162912442。B2 基线：`v1.15.0-alpha.13-wonder.B2`，commit `29fb38e`；APK 35,285,230 B，sha256 `40fa0e4d4e619b077279b0bdf65cba117123a78205f124aeac9eafad4cb51763`；配对卡片 Copy/Refill 单行、倒计时独立。B1 基线：`v1.15.0-alpha.13-wonder.B1`，APK 35,285,166 B，sha256 `e8ddf9a68625a0e8eee19f2856accc0db8c631eba57bcc3ff4d5ab8d59235507`；状态栏高度恢复、Relay 卡操作/Link Stop/Refill。B0 基线：`v1.15.0-alpha.13-wonder.B0`，APK 35,282,314 B，sha256 `7fcff74b870a5f451cc85c9aaecb6b3f63a8a475d5ccb875417ff69860ea5f0a`；Link 即时创建。 |
 
 ## 风险
