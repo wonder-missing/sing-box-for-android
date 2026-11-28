@@ -1,6 +1,6 @@
 # Share Key VFS v1 战役板
 
-状态：B2 准备中（2026-11-28）：B1 已发布；之后修复配对卡片 Copy/Refill 行在窄宽度下折行的问题，并把倒计时移到独立一行。合同见 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。合同与参考冲突时以合同为准。
+状态：B2 已发布（2026-11-28）：B1 已发布；之后修复配对卡片 Copy/Refill 行在窄宽度下折行的问题，并把倒计时移到独立一行。合同见 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。合同与参考冲突时以合同为准。
 
 ## 目标与验收
 
@@ -48,7 +48,7 @@
 | 旧路径清理 | WonderSing `099a6bf`：删除旧 vfs provider/consent/MCP tool/flag，保留 Relay 复用的只读 source；JVM 830 → 681。Portal `3c91b21`：删除 vfsd、`/vfs/provider`、VFS MCP 工具，job 改为本机 `/work`；Portal 208 → 187，lint 通过，已部署 `~/.clawdy-portal`，`vfsc status` → socket/relay ok |
 | CLI | `vfsc`（Portal commit `3c91b21`）；安装到 `$HOME/bin/vfsc`；`--link` 选择器、`links`、`status --probe`、命令前后选项可用；Portal 187 用例绿 |
 | 真机 E2E | 待主人后续引导：AY 安装、Link/pair/list/read/Revoke/自动连接/离线/重启/Doze |
-| Release | B1 已发布：`v1.15.0-alpha.13-wonder.B1`，commit `f11b061`；APK 35,285,166 B，sha256 `e8ddf9a68625a0e8eee19f2856accc0db8c631eba57bcc3ff4d5ab8d59235507`；状态栏高度恢复、Relay 卡操作/卡内结果、Link 卡去掉 Start、配对码 Refill。B0 基线：`v1.15.0-alpha.13-wonder.B0`，APK 35,282,314 B，sha256 `7fcff74b870a5f451cc85c9aaecb6b3f63a8a475d5ccb875417ff69860ea5f0a`；Link 即时创建、Stop。AZ 基线：`v1.15.0-alpha.13-wonder.AZ`，APK 35,276,718 B，sha256 `f3575554b556cae062d6e2fe9e00150a7f6af4c99e7e734d684e8afc2d8761c8`；真实发送字节、旧 VFS 清理。 |
+| Release | B2 已发布：`v1.15.0-alpha.13-wonder.B2`，commit `29fb38e`；APK 35,285,230 B，sha256 `40fa0e4d4e619b077279b0bdf65cba117123a78205f124aeac9eafad4cb51763`；配对卡片 Copy/Refill 单行、倒计时独立。B1 基线：`v1.15.0-alpha.13-wonder.B1`，APK 35,285,166 B，sha256 `e8ddf9a68625a0e8eee19f2856accc0db8c631eba57bcc3ff4d5ab8d59235507`；状态栏高度恢复、Relay 卡操作/Link Stop/Refill。B0 基线：`v1.15.0-alpha.13-wonder.B0`，APK 35,282,314 B，sha256 `7fcff74b870a5f451cc85c9aaecb6b3f63a8a475d5ccb875417ff69860ea5f0a`；Link 即时创建。 |
 
 ## 风险
 
