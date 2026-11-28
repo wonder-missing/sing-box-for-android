@@ -1,6 +1,6 @@
 # Share Key VFS v1 战役板
 
-状态：B3 已发布（2026-11-29）：Relay 认证收敛为每设备 Relay API Key；B2 基线保留。合同见 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。合同与参考冲突时以合同为准。
+状态：B3 已发布（2026-11-29）：Relay 认证收敛为每设备 Relay API Key；B2 基线保留。dev 上另有一条未发版的 Relay API Key 形状校验（`rak_` + 43 字符），不改变 Portal 生成的 Key。合同见 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。合同与参考冲突时以合同为准。
 
 ## 目标与验收
 
