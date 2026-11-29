@@ -262,15 +262,6 @@ fun VfsScreen(navController: NavController) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        Button(
-            onClick = {
-                message = null
-                showCreate = true
-            },
-            enabled = !busy,
-        ) {
-            Text(stringResource(R.string.share_files_new))
-        }
         shares.forEach { share ->
             val relayName =
                 serverViews.firstOrNull { it.id == share.serverId }?.name
@@ -295,6 +286,15 @@ fun VfsScreen(navController: NavController) {
                 onRevoke = { revokeShareId = share.shareId },
                 enabled = !busy,
             )
+        }
+        Button(
+            onClick = {
+                message = null
+                showCreate = true
+            },
+            enabled = !busy,
+        ) {
+            Text(stringResource(R.string.share_files_new))
         }
     }
 
