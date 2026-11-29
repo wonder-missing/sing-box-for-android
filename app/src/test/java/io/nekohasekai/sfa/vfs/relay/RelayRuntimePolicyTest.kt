@@ -42,6 +42,16 @@ class RelayRuntimePolicyTest {
                 serverId = "p", relayId = "h", canonicalBase = "https://x", deviceId = "d", createdAt = 0,
             )
         assertTrue(RelayRuntimePolicy.responseAllowed(base, emptySet()))
+        assertTrue(
+            RelayRuntimePolicy.responseAllowed(
+                base.copy(
+                    pairState = VfsShareRecord.PAIR_ACTIVE,
+                    pairedAt = 1,
+                    pairExpiresAt = 2,
+                ),
+                emptySet(),
+            ),
+        )
         assertFalse(RelayRuntimePolicy.responseAllowed(base.copy(revokedAt = 1), emptySet()))
         assertFalse(RelayRuntimePolicy.responseAllowed(base.copy(revokingAt = 1), emptySet()))
         assertFalse(RelayRuntimePolicy.responseAllowed(base.copy(stopped = true), emptySet()))

@@ -149,6 +149,10 @@
     <string name="share_files_pairing_title">Pairing</string>
     <string name="share_files_pairing_preparing">Preparing…</string>
     <string name="share_files_pairing_paired">Paired. This code is no longer needed.</string>
+    <string name="share_files_pairing_paired_active">Paired · code %1$s</string>
+    <string name="share_files_pairing_paired_expired">Paired · code expired</string>
+    <string name="share_files_pairing_paired_expired_help">This Link is paired. The new code expired; existing clients keep access.</string>
+    <string name="share_files_pairing_keeps_access">Already paired clients keep access.</string>
     <string name="share_files_pairing_expired">This code expired. Show the pairing line again.</string>
     <string name="share_files_pairing_line">Use \"$HOME/bin/vfsc\" to access my shared files: Link ID=%1$s, Pair Code=%2$s.</string>
     <string name="share_files_pairing_expires">Expires in %1$s</string>

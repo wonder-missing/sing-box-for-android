@@ -32,7 +32,9 @@
 4. Client 运行 `"$HOME/bin/vfsc" --help`，按 help 执行 `vfsc pair --link <linkId> --code <code>`，得到可读 roots；之后 `list/stat/read/get` 不再需要 code。
 5. **连接随 Link 维持**：至少一个 Link 存在时 App 自动连接并保持；最后一个 Link 撤销后自动关闭 WS。没有全局 Connect/Stop。每个 Link 卡片有 **Stop**：Stop 保留 Link 和 Key，拒绝新配对与读取（`LINK_PAUSED`），不影响其他 Link；不显示 Start，`Show pairing line` 会在内部恢复。
 6. **Revoke** = 永久删除 Share；App 删除本地 secret，best-effort 通知 Relay；Relay 收到后写 tombstone，CLI 收到 410 后 `forget`。通知失败时下次自动连接重试，期间 CLI 得到 503。
-7. **New code** = 同一个 Share Key，新 pairId/code；旧 code 失效，不 eject 已配对 CLI。一 client 一 Share，最多 8 个。
+7. **New code** = 同一个 Share Key，新 pairId/code；旧 code 失效，不 eject 已配对 CLI。
+   已配对 Link 再点 Show pairing 时，UI 保持 `Paired` 并显示 `Paired · code mm:ss`；
+   已配对读取不中断，对话框说明现有 client 保持访问。一 client 一 Share，最多 8 个。
 8. **Reset Links**（Settings → VFS Relay 的卡片菜单）只删除该 Relay Server 上的所有 Link 和本地 key；Relay Server、Relay API Key 和设备账号保留，客户端需要重新配对。
 
 ## 4. 最小协议
@@ -98,7 +100,8 @@ Recommended = activity / logs / telemetry / diagnostics；Everything = 所有 av
 FGS、Link 注册/配对/Stop/Revoke、计数与错误码）和最近事件；
 `app.data.diagnostics/vfs-events.jsonl`（与 `app.files/diagnostics/` 下的同一份
 文件）是同一事件的有界 JSONL（内存 500 条、文件 1000 行 / 256 KiB），仅含 ID、
-状态、错误码、截断后的请求路径和脱敏说明，不含 key 或文件内容。
+状态、错误码、截断后的请求路径和脱敏说明，不含 key 或文件内容；
+`request_slow` 额外记录 App 侧处理超过 5 秒的请求（耗时/字节数）。
 `vfs.event_count` 是保留的 VFS 事件数，`vfs.recent_events` 只是最近 100 条样本；
 `app_log_entries` 是 AppLog 条数，三者不是同一指标。三个入口可分别取用，
 也可与 Portal/CLI 数据按需对照。

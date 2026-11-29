@@ -1020,6 +1020,10 @@
     <string name="share_files_pairing_title">配对</string>
     <string name="share_files_pairing_preparing">准备中…</string>
     <string name="share_files_pairing_paired">已配对，这个 code 不再需要。</string>
+    <string name="share_files_pairing_paired_active">已配对 · code %1$s</string>
+    <string name="share_files_pairing_paired_expired">已配对 · code 已过期</string>
+    <string name="share_files_pairing_paired_expired_help">这个 Link 已配对。新 code 已过期，已配对客户端保持访问。</string>
+    <string name="share_files_pairing_keeps_access">已配对的客户端保持访问。</string>
     <string name="share_files_pairing_expired">code 已过期，请重新显示配对行。</string>
     <string name="share_files_pairing_line">Use \"$HOME/bin/vfsc\" to access my shared files: Link ID=%1$s, Pair Code=%2$s.</string>
     <string name="share_files_pairing_expires">%1$s 后过期</string>

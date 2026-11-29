@@ -27,6 +27,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,7 +62,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -154,9 +154,11 @@ fun VfsScreen(navController: NavController) {
         val id = pairingShareId ?: return@LaunchedEffect
         if (pairingLoading || pairingError != null) return@LaunchedEffect
         val share = shares.firstOrNull { it.shareId == id }
-        if (VfsRelayRuntime.pairingUi(id) == null &&
-            (share == null || share.status in setOf("expired", "revoked", "paused", "stopped", "failed", "pending", "offline"))
-        ) {
+        val endedWithoutPair =
+            share == null ||
+                share.status in setOf("revoked", "paused", "stopped", "failed", "pending", "offline") ||
+                (share.status == "expired" && share.pairedAt == null)
+        if (VfsRelayRuntime.pairingUi(id) == null && endedWithoutPair) {
             pairingShareId = null
         }
     }
@@ -385,6 +387,7 @@ fun VfsScreen(navController: NavController) {
         PairingDialog(
             pairing = VfsRelayRuntime.pairingUi(shareId),
             paired = pairingShare?.status == "paired",
+            pairedBefore = pairingShare?.pairedAt != null,
             now = tick,
             loading = pairingLoading,
             error = pairingError,
@@ -549,35 +552,49 @@ private fun PairingStatusText(
     now: Long,
 ) {
     val remaining = share.pairExpiresAt?.let { (it - now).coerceAtLeast(0) }
+    val countdown =
+        remaining?.let { String.format(Locale.US, "%d:%02d", it / 60_000, (it / 1_000) % 60) }
     val text =
-        when (share.status) {
-            "active" ->
-                if (remaining == null) {
-                    stringResource(R.string.share_files_status_active)
-                } else if (remaining > 0) {
-                    stringResource(
-                        R.string.share_files_pairing_expires,
-                        String.format(Locale.US, "%d:%02d", remaining / 60_000, (remaining / 1_000) % 60),
-                    )
+        when {
+            share.pairedAt != null && share.status == "active" ->
+                if (countdown == null) {
+                    stringResource(R.string.share_files_status_paired)
                 } else {
-                    stringResource(R.string.share_files_status_expired)
+                    stringResource(R.string.share_files_pairing_paired_active, countdown.orEmpty())
                 }
 
-            "waiting" -> stringResource(R.string.share_files_status_waiting)
-            "paired" -> stringResource(R.string.share_files_status_paired)
-            "paused" -> stringResource(R.string.share_files_status_paused)
-            "stopped" -> stringResource(R.string.share_files_status_stopped)
-            "expired" -> stringResource(R.string.share_files_status_expired)
-            "pending" -> stringResource(R.string.share_files_status_pending)
-            "failed" -> stringResource(R.string.share_files_status_failed)
-            "offline" -> stringResource(R.string.share_files_status_offline)
-            "revoked" -> stringResource(R.string.share_files_status_revoked)
-            else -> shareStatusLabel(share.status)
+            share.pairedAt != null && share.status == "expired" ->
+                stringResource(R.string.share_files_pairing_paired_expired)
+
+            else ->
+                when (share.status) {
+                    "active" ->
+                        if (remaining == null) {
+                            stringResource(R.string.share_files_status_active)
+                        } else if (remaining > 0) {
+                            stringResource(R.string.share_files_pairing_expires, countdown.orEmpty())
+                        } else {
+                            stringResource(R.string.share_files_status_expired)
+                        }
+
+                    "waiting" -> stringResource(R.string.share_files_status_waiting)
+                    "paired" -> stringResource(R.string.share_files_status_paired)
+                    "paused" -> stringResource(R.string.share_files_status_paused)
+                    "stopped" -> stringResource(R.string.share_files_status_stopped)
+                    "expired" -> stringResource(R.string.share_files_status_expired)
+                    "pending" -> stringResource(R.string.share_files_status_pending)
+                    "failed" -> stringResource(R.string.share_files_status_failed)
+                    "offline" -> stringResource(R.string.share_files_status_offline)
+                    "revoked" -> stringResource(R.string.share_files_status_revoked)
+                    else -> shareStatusLabel(share.status)
+                }
         }
     val color =
-        when (share.status) {
-            "active" -> MaterialTheme.colorScheme.primary
-            "expired", "failed", "revoked" -> MaterialTheme.colorScheme.error
+        when {
+            share.pairedAt != null && share.status == "active" -> MaterialTheme.colorScheme.primary
+            share.pairedAt != null && share.status == "expired" -> MaterialTheme.colorScheme.onSurfaceVariant
+            share.status == "active" -> MaterialTheme.colorScheme.primary
+            share.status in setOf("expired", "failed", "revoked") -> MaterialTheme.colorScheme.error
             else -> MaterialTheme.colorScheme.onSurfaceVariant
         }
     Text(
@@ -637,7 +654,7 @@ private fun CreateShareForm(
             trailingIcon = {
                 IconButton(onClick = onRandomName, enabled = !busy) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_vfs_sparkles),
+                        imageVector = Icons.Default.AutoAwesome,
                         contentDescription = stringResource(R.string.share_files_random_name),
                     )
                 }
@@ -768,6 +785,7 @@ private fun CreateShareForm(
 private fun PairingDialog(
     pairing: VfsPairingUi?,
     paired: Boolean,
+    pairedBefore: Boolean,
     now: Long,
     loading: Boolean,
     error: String?,
@@ -778,16 +796,19 @@ private fun PairingDialog(
 ) {
     var copied by remember(pairing?.code) { mutableStateOf(false) }
     val remaining = pairing?.let { (it.expiresAt - now).coerceAtLeast(0) }
+    val countdown =
+        remaining?.let { String.format(Locale.US, "%d:%02d", it / 60_000, (it / 1_000) % 60) }
     val statusText =
         when {
             loading -> stringResource(R.string.share_files_pairing_preparing)
             paired -> stringResource(R.string.share_files_status_paired)
+            pairedBefore && countdown != null && remaining > 0 ->
+                stringResource(R.string.share_files_pairing_paired_active, countdown.orEmpty())
+            pairedBefore && (pairing == null || remaining == 0L) ->
+                stringResource(R.string.share_files_pairing_paired_expired)
             pairing == null -> stringResource(R.string.share_files_status_expired)
             remaining != null && remaining > 0 ->
-                stringResource(
-                    R.string.share_files_pairing_expires,
-                    String.format(Locale.US, "%d:%02d", remaining / 60_000, (remaining / 1_000) % 60),
-                )
+                stringResource(R.string.share_files_pairing_expires, countdown.orEmpty())
             else -> stringResource(R.string.share_files_status_expired)
         }
     val statusColor =
@@ -849,6 +870,14 @@ private fun PairingDialog(
                         )
                     }
 
+                    pairedBefore && (pairing == null || remaining == 0L) -> {
+                        Text(
+                            text = stringResource(R.string.share_files_pairing_paired_expired_help),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
                     pairing == null -> {
                         Text(
                             text = stringResource(R.string.share_files_pairing_expired),
@@ -868,6 +897,13 @@ private fun PairingDialog(
                             Text(
                                 text = pairingLine,
                                 style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        if (pairedBefore) {
+                            Text(
+                                text = stringResource(R.string.share_files_pairing_keeps_access),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                         Row(

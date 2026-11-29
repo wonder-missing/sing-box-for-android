@@ -116,7 +116,8 @@ class VfsRelayEgress(
         baseClient()
             .readTimeout(0, TimeUnit.MILLISECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
-            .pingInterval(20, TimeUnit.SECONDS)
+            // The runtime owns application-level ping/pong. OkHttp pings would
+            // close a slow-but-healthy mobile link on their own 20s deadline.
             .build()
 
     private fun baseClient(): OkHttpClient.Builder =

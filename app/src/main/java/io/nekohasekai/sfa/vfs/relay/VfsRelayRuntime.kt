@@ -1231,6 +1231,7 @@ object VfsRelayRuntime {
         envelope: RelayEnvelope,
     ) {
         dataRequests.incrementAndGet()
+        val startedAt = System.nanoTime()
         val cacheKey = "${record.linkId}|${envelope.reqId}|${envelope.clientNonce}"
         val now = System.currentTimeMillis()
         purgeExpiredCaches(now)
@@ -1322,6 +1323,16 @@ object VfsRelayRuntime {
                         RelayDispatch(RelayWire.innerError(code, error.message ?: "provider error"), 0, cache = false)
                     }
             sendEncryptedInner(context, record, envelope, response.payload, shareKey, cache = response.cache)
+            recordSlowRequest(
+                record,
+                when (inner) {
+                    is RelayInnerRequest.Stat -> inner.path
+                    is RelayInnerRequest.List -> inner.path
+                    is RelayInnerRequest.Read -> inner.path
+                },
+                startedAt,
+                response.payload.size,
+            )
             recordLastUsed(record.shareId)
         } finally {
             inFlight.remove(cacheKey)
@@ -1481,6 +1492,22 @@ object VfsRelayRuntime {
             detail = message,
         )
         client?.send(RelayWire.linkError(envelope.consumerId, envelope.linkId, envelope.reqId, code, message))
+    }
+
+    private fun recordSlowRequest(
+        record: VfsShareRecord,
+        path: String,
+        startedAt: Long,
+        bytes: Int,
+    ) {
+        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
+        if (elapsedMs < 5_000) return
+        VfsRelayDiagnostics.record(
+            "request_slow",
+            linkId = record.linkId,
+            path = path,
+            detail = "elapsed_ms=$elapsedMs bytes=$bytes",
+        )
     }
 
     private fun dataError(

@@ -52,5 +52,6 @@ class VfsRelayEgressTest {
         val relay = egress.relayClient()
         assertSame(egress.dns, relay.dns)
         assertSame(egress.socketFactory, relay.socketFactory)
+        assertEquals(0, relay.pingIntervalMillis)
     }
 }
