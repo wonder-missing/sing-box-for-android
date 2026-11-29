@@ -5,7 +5,7 @@
 
 ## 现在待办
 
-> Conductor 审查/评估：[`docs/conductor-review-2026-11-13.md`](docs/conductor-review-2026-11-13.md) / [`docs/conductor-assessment-2026-11-13.md`](docs/conductor-assessment-2026-11-13.md)。旧 VFS 设计已退役；新 Share Key VFS 见 [`docs/vfs-share-key.md`](docs/vfs-share-key.md)（v1 合同，已实现；B5 已发布，真机/浸泡待主人引导）；协议细节/历史见 [`docs/vfs-share-key-reference.md`](docs/vfs-share-key-reference.md)（参考，不作门槛）；P7 见 [`docs/vfs-dry-run.md`](docs/vfs-dry-run.md)；结论见「最近完成」。
+> Conductor 审查/评估：[`docs/conductor-review-2026-11-13.md`](docs/conductor-review-2026-11-13.md) / [`docs/conductor-assessment-2026-11-13.md`](docs/conductor-assessment-2026-11-13.md)。旧 VFS 设计已退役；新 Share Key VFS 见 [`docs/vfs-share-key.md`](docs/vfs-share-key.md)（v1 合同，已实现；B6 已发布，真机/浸泡待主人引导）；协议细节/历史见 [`docs/vfs-share-key-reference.md`](docs/vfs-share-key-reference.md)（参考，不作门槛）；P7 见 [`docs/vfs-dry-run.md`](docs/vfs-dry-run.md)；结论见「最近完成」。
 
 ### P1 稳定性与隐私
 
@@ -24,15 +24,11 @@
 
 ### VFS
 
-- [ ] **B6 发版（等主人指令）**：dev 已包含配对完成提示、MIME 修正、随机名字去重、
-  Sparkles 图标、诊断字段边界与请求路径（`0db9658`，Test `46265891621` 绿），以及
-  CLI 的 status/错误提示/`get --force` 修正；按指令暂不发版，B5 仍是线上包。
-- [ ] **Portal CLI 修复部署（等主人指令）**：`b49d1e3`（含 `3c52361`、`facdc71`、`0f0dbc3`）修复非交互 Node 查找、
-  `read --offset`、probe 退出码/短超时、错误提示和 `get` 覆盖保护；`pnpm check` 187 项通过；
-  尚未 `service-install`，避免打断当前测试。
-- [ ] **真机链路验收（Owner-led）**：安装 B5 或后续 B6 后新建设备与 Relay API Key、
-  创建 Link、`vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、
-  App/Relay 重启、离线/Doze 503 和自动重连；已知文件 sha256 一致。
+- [ ] **真机链路验收（Owner-led）**：安装 B6 后新建设备与 Relay API Key、创建 Link、
+  `vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、
+  离线/Doze 503、自动重连和 `status --probe` 退出码；已知文件 sha256 一致。
+- [ ] **稳定网络大包复测**：B6 后在手机静止、Wi-Fi/满格蜂窝下，保持 App 后台复测
+  64 KB `read`、500 KB+ `get` 和 3 并发；若仍超时再查中继/后台传输与心跳阻塞。
 - [ ] **Egress 与真机 Keystore**：VPN on/off、per-app include、规则切换时 `VpnService.protect` 与 DNS 生效；进程死亡/重启后 Share secret 与 Relay API Key 仍可解密；密钥不进日志、通知或导出。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
 - [ ] **`app.data.proxy_groups`**：接全局 group snapshot，恢复为可创建 Scope；root 为
@@ -86,23 +82,32 @@
 
 ## 下个会话接手
 
-- 当前已发布 `wonder.B5`（tag `v1.15.0-alpha.13-wonder.B5`，commit `912aa26`；
-  Test `46252776594`、Release `46253139551`、notify `46253810812`；arm64 APK
-  35,296,146 B，sha256 `4bb13e451033ff7a603851a0a6238505c11e5cf6c52e428c7539a79892956a5f`）。
-  B5 内容：VFS 自诊断、`app.data.proxy_groups` Scope 重命名、Link 创建入口下移与
-  文案清理；B4 的 UI 基线保留。
-- VFS 下一步（owner-led）：装 B5 做真机链路验收；从
+- 当前已发布 `wonder.B6`（tag `v1.15.0-alpha.13-wonder.B6`，commit `7a9daba`；
+  Test `46266855141`、Release `46267214724`、notify `46268105404`；arm64 APK
+  35,297,542 B，sha256 `5249af99d2f8c0b6b446e5681b1039b7101a9ef90fd3c8aae02cf8805bfc0a3f`）。
+  B6 内容：配对完成态、MIME、随机名字去重、Sparkles 图标、诊断字段与请求路径；
+  Portal CLI 修复非交互 Node、`read --offset`、probe 退出码/短超时、错误提示和
+  `get --force`，Portal `b49d1e3` 已 `service-install`。
+- VFS 下一步（owner-led）：装 B6 做真机链路验收；从
   `app.data.diagnostics/index.json` 和 `vfs-events.jsonl` 留证，再与 Portal/CLI
   按需对照。之后做 VFS UI 整体审计、Egress/Keystore 真机、浸泡；
   `app.data.proxy_groups` 仍待全局 group snapshot。
 - Conductor 下一步：AF/AE/AD 真机验收、上游 2026-11 同步、`conductor/` 旧诊断文件清理、
   83 core 不可达取证；详见「现在待办」。
-- 下一版本标签为 `B6`（两位 base-36），算法见 [`docs/versioning.md`](docs/versioning.md)。
-- 本地验证：`./scripts/local-test.sh --offline`（688 用例）、`./scripts/e2e-emulator.sh`；
+- 下一版本标签为 `B7`（两位 base-36），算法见 [`docs/versioning.md`](docs/versioning.md)。
+- 本地验证：`./scripts/local-test.sh --offline`（690 用例）、`./scripts/e2e-emulator.sh`；
   真机/浸泡仍由主人引导。
 
 ## 最近完成
 
+- wonder.B6（2026-11-29）：VFS 体验与诊断修正。配对完成态、MIME、随机名字去重、
+  Sparkles 图标；诊断增加 `app_log_entries`/`vfs.event_count`/`vfs.recent_events` 与
+  `request_error` 请求路径；Portal CLI 修复非交互 Node、`read --offset`、probe
+  退出码/短超时、错误提示和 `get --force`。690 JVM 用例绿；e2e 通过；Test
+  `46266855141`、Release `46267214724`、notify `46268105404` 成功；arm64 APK
+  `SFA-1.15.0-alpha.13-wonder.B6-arm64-v8a.apk`（35,297,542 bytes，
+  sha256 `5249af99d2f8c0b6b446e5681b1039b7101a9ef90fd3c8aae02cf8805bfc0a3f`）；
+  Portal `b49d1e3` `pnpm check` 187 项通过并已 `service-install`。
 - wonder.B5（2026-11-29）：VFS 自诊断与 Scope 重命名。`app.data.diagnostics` 增加
   `vfs` 快照，`app.data.diagnostics/vfs-events.jsonl` 与
   `app.files/diagnostics/` 提供有界事件；`app.data.groups` → `app.data.proxy_groups`，
@@ -121,7 +126,4 @@
 - wonder.B2（2026-11-28）：配对卡片 Copy/Refill 单行、倒计时独立；arm64 APK
   35,285,230 bytes；sha256
   `40fa0e4d4e619b077279b0bdf65cba117123a78205f124aeac9eafad4cb51763`。
-- wonder.B1（2026-11-28）：状态栏高度恢复、Relay 卡操作/Link Stop/Refill；arm64 APK
-  35,285,166 bytes；sha256
-  `e8ddf9a68625a0e8eee19f2856accc0db8c631eba57bcc3ff4d5ab8d59235507`。
 - 更早版本见 [`docs/agent-runtime.md`](docs/agent-runtime.md)、GitHub Releases 和 git history。

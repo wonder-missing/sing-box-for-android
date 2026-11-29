@@ -1,6 +1,6 @@
 # Share Key VFS v1 战役板
 
-状态：B5 已发布（2026-11-29）：VFS 自诊断、`app.data.proxy_groups` Scope 重命名、Link 创建入口下移与文案清理；B4 的 UI 基线保留。合同见 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。合同与参考冲突时以合同为准。
+状态：B6 已发布（2026-11-29）：配对完成态、MIME、随机名字/图标、VFS 诊断字段与请求路径，以及 Portal CLI 的 probe/错误提示/覆盖保护修正；B5 的 VFS 自诊断与 Scope 重命名基线保留。合同见 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。合同与参考冲突时以合同为准。
 
 ## 目标与验收
 
@@ -44,11 +44,11 @@
 | Portal 侦察 | server.mjs relay listener、handleRequest/handleUpgrade、hooks.mjs、install-launchd.sh（历史行） |
 | App 侦察 | VirtualDirectoryProtocol.kt、VfsSharingService.kt、SettingsScreen.kt、Navigation.kt、McpRuntime.kt（历史行；旧类已删除） |
 | Portal 实现 | `clawdy-portal` `319f000`；`pnpm check` 187/187；部署 `~/.clawdy-portal` 成功；Relay 页与 CLI 已去掉 Provider 应用名/操作路径；`vfsc links` 只列当前 Link，旧本地 key 隔离 7 天后清理 |
-| App 实现 | WonderSing `dev`；690 JVM tests / 0 failures；B5 自诊断与 Scope 重命名；B6 待发包含配对完成态、MIME、随机名字和图标修正 |
+| App 实现 | WonderSing `dev`；690 JVM tests / 0 failures；B6 已发布：配对完成态、MIME、随机名字/图标、诊断字段与请求路径 |
 | 旧路径清理 | WonderSing `099a6bf`：删除旧 vfs provider/consent/MCP tool/flag，保留 Relay 复用的只读 source；JVM 830 → 681。Portal `3c91b21`：删除 vfsd、`/vfs/provider`、VFS MCP 工具，job 改为本机 `/work`；Portal 208 → 187，lint 通过，已部署 `~/.clawdy-portal`，`vfsc status` → socket/relay ok |
-| CLI | `vfsc`（Portal commit `3c91b21`）；安装到 `$HOME/bin/vfsc`；`--link` 选择器、`links`、`status --probe`、命令前后选项可用；Portal 187 用例绿 |
-| 真机 E2E | B3 已跑通新 Relay API Key 与 Link 登记；B5 待真机 pair/list/read/Revoke/自动连接/离线/重启/Doze，优先用 `app.data.diagnostics` 留证 |
-| Release | B5 已发布：`v1.15.0-alpha.13-wonder.B5`，commit `912aa26`；APK 35,296,146 B，sha256 `4bb13e451033ff7a603851a0a6238505c11e5cf6c52e428c7539a79892956a5f`；Test 46252776594、Release 46253139551、notify 46253810812。B4 基线：`v1.15.0-alpha.13-wonder.B4`，commit `32a5aed`；APK 35,288,022 B，sha256 `4aca2e00f32fbf7ec5602079ab481a790294a3f6f5fd02f6ec4a664c61ad96d7`；Portal `319f000`；Test 46242118610、Release 46242475281、notify 46243130580。B3 基线：`v1.15.0-alpha.13-wonder.B3`，commit `bf45e5d`；APK 35,282,674 B，sha256 `a8d903f348eb364650091ef5436b02a3b9b6c9b4a259849df0b00015538aca9f`；Portal `7820547`；Test 46161691887、Release 46162061609、notify 46162912442。B2 基线：`v1.15.0-alpha.13-wonder.B2`，commit `29fb38e`；APK 35,285,230 B，sha256 `40fa0e4d4e619b077279b0bdf65cba117123a78205f124aeac9eafad4cb51763`；配对卡片 Copy/Refill 单行、倒计时独立。B1 基线：`v1.15.0-alpha.13-wonder.B1`，commit `f11b061`；APK 35,285,166 B，sha256 `e8ddf9a68625a0e8eee19f2856accc0db8c631eba57bcc3ff4d5ab8d59235507`；状态栏高度恢复、Relay 卡操作/Link Stop/Refill。B0 基线：`v1.15.0-alpha.13-wonder.B0`，APK 35,282,314 B，sha256 `7fcff74b870a5f451cc85c9aaecb6b3f63a8a475d5ccb875417ff69860ea5f0a`；Link 即时创建。 |
+| CLI | `vfsc`（Portal commit `b49d1e3`）；安装到 `$HOME/bin/vfsc`；`--link` 选择器、`links`、`status --probe`、`read --offset`、`get --force`；非交互 Node 查找已修；Portal 187 用例绿并已部署 |
+| 真机 E2E | B3 已跑通新 Relay API Key 与 Link 登记；B6 待真机 pair/list/read/Revoke/自动连接/离线/重启/Doze，优先用 `app.data.diagnostics` 留证 |
+| Release | B6 已发布：`v1.15.0-alpha.13-wonder.B6`，commit `7a9daba`；APK 35,297,542 B，sha256 `5249af99d2f8c0b6b446e5681b1039b7101a9ef90fd3c8aae02cf8805bfc0a3f`；Test 46266855141、Release 46267214724、notify 46268105404；Portal `b49d1e3` 已部署。B5 基线：`v1.15.0-alpha.13-wonder.B5`，commit `912aa26`；APK 35,296,146 B，sha256 `4bb13e451033ff7a603851a0a6238505c11e5cf6c52e428c7539a79892956a5f`；Test 46252776594、Release 46253139551、notify 46253810812。B4 基线：`v1.15.0-alpha.13-wonder.B4`，commit `32a5aed`；APK 35,288,022 B，sha256 `4aca2e00f32fbf7ec5602079ab481a790294a3f6f5fd02f6ec4a664c61ad96d7`；Portal `319f000`；Test 46242118610、Release 46242475281、notify 46243130580。B3 基线：`v1.15.0-alpha.13-wonder.B3`，commit `bf45e5d`；APK 35,282,674 B，sha256 `a8d903f348eb364650091ef5436b02a3b9b6c9b4a259849df0b00015538aca9f`；Portal `7820547`；Test 46161691887、Release 46162061609、notify 46162912442。B2 基线：`v1.15.0-alpha.13-wonder.B2`，commit `29fb38e`；APK 35,285,230 B，sha256 `40fa0e4d4e619b077279b0bdf65cba117123a78205f124aeac9eafad4cb51763`；配对卡片 Copy/Refill 单行、倒计时独立。B1 基线：`v1.15.0-alpha.13-wonder.B1`，commit `f11b061`；APK 35,285,166 B，sha256 `e8ddf9a68625a0e8eee19f2856accc0db8c631eba57bcc3ff4d5ab8d59235507`；状态栏高度恢复、Relay 卡操作/Link Stop/Refill。B0 基线：`v1.15.0-alpha.13-wonder.B0`，APK 35,282,314 B，sha256 `7fcff74b870a5f451cc85c9aaecb6b3f63a8a475d5ccb875417ff69860ea5f0a`；Link 即时创建。 |
 
 ## 风险
 
