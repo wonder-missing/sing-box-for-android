@@ -24,8 +24,8 @@
 
 ### VFS
 
-- [ ] **B5 发版**：dev 已有文案清理、New Link 下移、Scope 重命名和 VFS 自诊断，尚未 push
-  或发版；本地 debug 已渲染，B4 仍是线上包。
+- [ ] **B5 发版**：dev 已包含文案清理、New Link 下移、Scope 重命名和 VFS 自诊断
+  （`9d6eeb1`，Test `46251884850` 绿），尚未发版；B4 仍是线上包。
 - [ ] **真机链路验收（Owner-led）**：安装 B4/B5 后新建设备与 Relay API Key、创建 Link、`vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、离线/Doze 503 和自动重连；已知文件 sha256 一致。
 - [ ] **Egress 与真机 Keystore**：VPN on/off、per-app include、规则切换时 `VpnService.protect` 与 DNS 生效；进程死亡/重启后 Share secret 与 Relay API Key 仍可解密；密钥不进日志、通知或导出。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
