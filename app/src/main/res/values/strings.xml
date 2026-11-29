@@ -99,7 +99,9 @@
     <string name="share_files_connecting">Connecting…</string>
     <string name="share_files_backoff">Reconnecting…</string>
     <string name="share_files_new">New Link</string>
-    <string name="share_files_label">Name (optional)</string>
+    <string name="share_files_label">Name</string>
+    <string name="share_files_name_help">Required. Used to identify this Link.</string>
+    <string name="share_files_random_name">Random name</string>
     <string name="share_files_preset_recommended">Recommended</string>
     <string name="share_files_preset_everything">Everything</string>
     <string name="share_files_preset_customize">Customize</string>
@@ -134,7 +136,7 @@
     <string name="share_files_edit_server_title">Edit Relay</string>
     <string name="share_files_server_name">Name</string>
     <string name="share_files_server_url">Relay URL</string>
-    <string name="share_files_server_url_help">Copy the Relay URL from the Relay page (ends with /relay/v1).</string>
+    <string name="share_files_server_url_help">Copy the Relay URL from the Relay page.</string>
     <string name="share_files_server_api_key">Relay API Key</string>
     <string name="share_files_server_api_key_keep">Leave blank to keep the current API Key.</string>
     <string name="share_files_no_server">Add a Relay to start.</string>
@@ -146,6 +148,7 @@
     <string name="share_files_server_delete_title">Delete this Relay?</string>
     <string name="share_files_server_delete_help">Its local Relay API Key is removed. This does not revoke remote Links.</string>
     <string name="share_files_pairing_title">Pairing</string>
+    <string name="share_files_pairing_preparing">Preparing…</string>
     <string name="share_files_pairing_expired">This code expired. Show the pairing line again.</string>
     <string name="share_files_pairing_line">Use \"$HOME/bin/vfsc\" to access my shared files: Link ID=%1$s, Pair Code=%2$s.</string>
     <string name="share_files_pairing_expires">Expires in %1$s</string>

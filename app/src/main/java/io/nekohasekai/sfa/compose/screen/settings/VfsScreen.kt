@@ -7,30 +7,39 @@ import android.content.Intent
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SegmentedButton
@@ -40,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -61,6 +72,7 @@ import androidx.navigation.NavController
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.compose.topbar.LocalScaffoldPadding
 import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
+import io.nekohasekai.sfa.compose.util.ReadableNames
 import io.nekohasekai.sfa.vfs.relay.RelayScope
 import io.nekohasekai.sfa.vfs.relay.VfsPairingUi
 import io.nekohasekai.sfa.vfs.relay.VfsRelayRuntime
@@ -125,20 +137,21 @@ fun VfsScreen(navController: NavController) {
     var selectedUris by remember { mutableStateOf<List<String>>(emptyList()) }
     var label by remember { mutableStateOf("") }
     var pairingShareId by remember { mutableStateOf<String?>(null) }
+    var pairingLoading by remember { mutableStateOf(false) }
     var pairingError by remember { mutableStateOf<String?>(null) }
     var refilling by remember { mutableStateOf(false) }
     var revokeShareId by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
-    LaunchedEffect(pairingShareId) {
-        pairingError = null
-        while (pairingShareId != null) {
+    LaunchedEffect(pairingShareId, shares) {
+        while (pairingShareId != null || shares.any { it.pairExpiresAt != null }) {
             delay(1_000L)
             tick = System.currentTimeMillis()
         }
     }
-    LaunchedEffect(tick, pairingShareId, shares) {
+    LaunchedEffect(tick, pairingShareId, pairingLoading, pairingError, shares) {
         val id = pairingShareId ?: return@LaunchedEffect
+        if (pairingLoading || pairingError != null) return@LaunchedEffect
         val share = shares.firstOrNull { it.shareId == id }
         if (VfsRelayRuntime.pairingUi(id) == null &&
             (share == null || share.status in setOf("expired", "revoked", "paused", "stopped", "failed", "pending", "offline"))
@@ -156,17 +169,21 @@ fun VfsScreen(navController: NavController) {
     }
 
     val openPairing: (String) -> Unit = { shareId ->
-        scope.launch {
-            busy = true
-            message = null
-            if (VfsRelayRuntime.pairingUi(shareId) != null) {
-                pairingShareId = shareId
-            } else {
+        pairingShareId = shareId
+        pairingError = null
+        message = null
+        pairingLoading = VfsRelayRuntime.pairingUi(shareId) == null
+        if (pairingLoading) {
+            scope.launch {
                 VfsRelayRuntime.newCode(context, shareId)
-                    .onSuccess { pairingShareId = shareId }
-                    .onFailure { message = it.message }
+                    .onSuccess { if (pairingShareId == shareId) pairingLoading = false }
+                    .onFailure {
+                        if (pairingShareId == shareId) {
+                            pairingError = it.message
+                            pairingLoading = false
+                        }
+                    }
             }
-            busy = false
         }
     }
 
@@ -182,6 +199,14 @@ fun VfsScreen(navController: NavController) {
             }
             selectedUris = (selectedUris + uris.map { it.toString() }).distinct()
         }
+
+    val resetCreateForm = {
+        showCreate = false
+        label = ""
+        selectedUris = emptyList()
+        preset = SharePreset.RECOMMENDED
+        selectedScopes = RelayScope.recommended()
+    }
 
     Column(
         modifier =
@@ -230,128 +255,152 @@ fun VfsScreen(navController: NavController) {
             Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
 
-        if (shares.isNotEmpty()) {
-            shares.forEach { share ->
-                val relayName =
-                    serverViews.firstOrNull { it.id == share.serverId }?.name
-                        ?: selectedServer?.name.orEmpty()
-                ShareCard(
-                    share = share,
-                    relayName = relayName,
-                    onPairing = { openPairing(share.shareId) },
-                    onStop = {
-                        scope.launch {
-                            busy = true
-                            message = null
-                            VfsRelayRuntime.setShareStopped(
-                                context,
-                                share.shareId,
-                                stopped = true,
-                            ).onFailure { message = it.message }
-                            busy = false
+        if (shares.isEmpty()) {
+            Text(
+                text = stringResource(R.string.vfs_card_no_shares),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Button(
+            onClick = {
+                message = null
+                showCreate = true
+            },
+            enabled = !busy,
+        ) {
+            Text(stringResource(R.string.share_files_new))
+        }
+        shares.forEach { share ->
+            val relayName =
+                serverViews.firstOrNull { it.id == share.serverId }?.name
+                    ?: selectedServer.name
+            ShareCard(
+                share = share,
+                relayName = relayName,
+                now = tick,
+                onPairing = { openPairing(share.shareId) },
+                onStop = {
+                    scope.launch {
+                        busy = true
+                        message = null
+                        VfsRelayRuntime.setShareStopped(
+                            context,
+                            share.shareId,
+                            stopped = true,
+                        ).onFailure { message = it.message }
+                        busy = false
+                    }
+                },
+                onRevoke = { revokeShareId = share.shareId },
+                enabled = !busy,
+            )
+        }
+    }
+
+    if (showCreate) {
+        val createSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ModalBottomSheet(
+            onDismissRequest = { if (!busy) resetCreateForm() },
+            sheetState = createSheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.onSurface,
+        ) {
+            Column(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .fillMaxHeight(0.92f)
+                    .verticalScroll(rememberScrollState())
+                    .imePadding()
+                    .padding(horizontal = 16.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.share_files_new),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                CreateShareForm(
+                    label = label,
+                    onLabel = { label = it },
+                    onRandomName = { label = ReadableNames.next() },
+                    preset = preset,
+                    onPreset = { chosen ->
+                        preset = chosen
+                        selectedScopes =
+                            when (chosen) {
+                                SharePreset.RECOMMENDED -> RelayScope.recommended()
+                                SharePreset.EVERYTHING -> RelayScope.everything()
+                                SharePreset.CUSTOMIZE -> selectedScopes.ifEmpty { RelayScope.recommended() }
+                            }
+                    },
+                    selectedScopes = selectedScopes,
+                    onToggleScope = { relayScope, checked ->
+                        preset = SharePreset.CUSTOMIZE
+                        selectedScopes =
+                            if (checked) selectedScopes + relayScope else selectedScopes - relayScope
+                    },
+                    selectedUris = selectedUris,
+                    onPickFiles = { picker.launch(arrayOf("*/*")) },
+                    onCancel = resetCreateForm,
+                    busy = busy,
+                    error = message,
+                    onCreate = {
+                        if (RelayScope.USER_SELECTED in selectedScopes && selectedUris.isEmpty()) {
+                            message = context.getString(R.string.share_files_pick_files_required)
+                        } else {
+                            scope.launch {
+                                busy = true
+                                message = null
+                                VfsRelayRuntime
+                                    .createShare(context, label, selectedScopes, selectedUris)
+                                    .onSuccess { created ->
+                                        resetCreateForm()
+                                        busy = false
+                                        openPairing(created.shareId)
+                                    }
+                                    .onFailure {
+                                        message = it.message
+                                        busy = false
+                                    }
+                            }
                         }
                     },
-                    onRevoke = { revokeShareId = share.shareId },
-                    enabled = !busy,
                 )
             }
         }
+    }
 
-        if (shares.isNotEmpty() && !showCreate) {
-            Button(onClick = { showCreate = true }, enabled = !busy) {
-                Text(stringResource(R.string.share_files_new))
-            }
-        }
-        if (shares.isEmpty() || showCreate) {
-            Text(
-                text = stringResource(R.string.share_files_new),
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            CreateShareCard(
-                label = label,
-                onLabel = { label = it },
-                preset = preset,
-                onPreset = { chosen ->
-                    preset = chosen
-                    selectedScopes =
-                        when (chosen) {
-                            SharePreset.RECOMMENDED -> RelayScope.recommended()
-                            SharePreset.EVERYTHING -> RelayScope.everything()
-                            SharePreset.CUSTOMIZE -> selectedScopes.ifEmpty { RelayScope.recommended() }
-                        }
-                },
-                selectedScopes = selectedScopes,
-                onToggleScope = { relayScope, checked ->
-                    preset = SharePreset.CUSTOMIZE
-                    selectedScopes =
-                        if (checked) selectedScopes + relayScope else selectedScopes - relayScope
-                },
-                selectedUris = selectedUris,
-                onPickFiles = { picker.launch(arrayOf("*/*")) },
-                onCancel =
-                    if (shares.isEmpty()) {
-                        null
-                    } else {
-                        { showCreate = false }
-                    },
-                busy = busy,
-                onCreate = {
-                    if (RelayScope.USER_SELECTED in selectedScopes && selectedUris.isEmpty()) {
-                        message = context.getString(R.string.share_files_pick_files_required)
-                    } else {
-                        scope.launch {
-                            busy = true
-                            message = null
-                            VfsRelayRuntime
-                                .createShare(context, label, selectedScopes, selectedUris)
-                                .onSuccess { created ->
-                                    showCreate = false
-                                    label = ""
-                                    selectedUris = emptyList()
-                                    busy = false
-                                    scope.launch {
-                                        VfsRelayRuntime.newCode(context, created.shareId)
-                                            .onSuccess { pairingShareId = created.shareId }
-                                            .onFailure { message = it.message }
-                                    }
-                                }
-                                .onFailure {
-                                    message = it.message
-                                    busy = false
-                                }
-                        }
-                    }
-                },
-            )
-        }
-
-        pairingShareId?.let { shareId ->
-            PairingDialog(
-                pairing = VfsRelayRuntime.pairingUi(shareId),
-                now = tick,
-                error = pairingError,
-                refilling = refilling,
-                onCopy = { command ->
-                    copyToClipboard(context, command)
-                    scope.launch {
-                        delay(60_000L)
-                        clearClipboardIfMatches(context, command)
-                    }
-                },
-                onRefill = {
-                    scope.launch {
-                        refilling = true
-                        pairingError = null
-                        VfsRelayRuntime.refillPairing(context, shareId)
-                            .onSuccess { tick = System.currentTimeMillis() }
-                            .onFailure { pairingError = it.message }
-                        refilling = false
-                    }
-                },
-                onDismiss = { pairingShareId = null },
-            )
-        }
+    pairingShareId?.let { shareId ->
+        PairingDialog(
+            pairing = VfsRelayRuntime.pairingUi(shareId),
+            now = tick,
+            loading = pairingLoading,
+            error = pairingError,
+            refilling = refilling,
+            onCopy = { command ->
+                copyToClipboard(context, command)
+                scope.launch {
+                    delay(60_000L)
+                    clearClipboardIfMatches(context, command)
+                }
+            },
+            onRefill = {
+                scope.launch {
+                    refilling = true
+                    pairingError = null
+                    VfsRelayRuntime.refillPairing(context, shareId)
+                        .onSuccess { tick = System.currentTimeMillis() }
+                        .onFailure { pairingError = it.message }
+                    refilling = false
+                }
+            },
+            onDismiss = {
+                pairingShareId = null
+                pairingLoading = false
+            },
+        )
     }
 
     revokeShareId?.let { shareId ->
@@ -383,10 +432,12 @@ fun VfsScreen(navController: NavController) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ShareCard(
     share: VfsRelayShareView,
     relayName: String,
+    now: Long,
     onPairing: () -> Unit,
     onStop: () -> Unit,
     onRevoke: () -> Unit,
@@ -396,49 +447,61 @@ private fun ShareCard(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
         modifier = Modifier.fillMaxWidth(),
     ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = share.label.ifBlank { share.shareId.take(8) },
-                style = MaterialTheme.typography.bodyLarge,
-            )
-            Text(
-                text = shareStatusLabel(share.status),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(R.string.vfs_share_relay, relayName.ifBlank { "—" }),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Text(
-                text = share.scopes.map { scopeLabel(it) }.joinToString(", "),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            share.lastUsedAt?.let { lastUsed ->
-                Text(
-                    text = stringResource(
-                        R.string.share_files_last_read,
-                        DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(lastUsed)),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            SelectionContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            text = share.label.ifBlank { share.shareId.take(8) },
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        PairingStatusText(share = share, now = now)
+                    }
+                    Text(
+                        text = stringResource(R.string.vfs_share_relay, relayName.ifBlank { "—" }),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (share.scopes.isNotEmpty()) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            share.scopes.forEach { wire ->
+                                ScopeChip(wire = wire)
+                            }
+                        }
+                    }
+                    share.lastUsedAt?.let { lastUsed ->
+                        Text(
+                            text = stringResource(
+                                R.string.share_files_last_read,
+                                DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(lastUsed)),
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    share.error?.let { error ->
+                        Text(
+                            text = error,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
             }
-            share.error?.let { error ->
-                Text(
-                    text = error,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (share.status != "revoked") {
+            if (share.status != "revoked") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     TextButton(
                         onClick = onPairing,
                         enabled = enabled,
@@ -470,141 +533,222 @@ private fun ShareCard(
     }
 }
 
+@Composable
+private fun PairingStatusText(
+    share: VfsRelayShareView,
+    now: Long,
+) {
+    val remaining = share.pairExpiresAt?.let { (it - now).coerceAtLeast(0) }
+    val text =
+        when (share.status) {
+            "active" ->
+                if (remaining == null) {
+                    stringResource(R.string.share_files_status_active)
+                } else if (remaining > 0) {
+                    stringResource(
+                        R.string.share_files_pairing_expires,
+                        String.format(Locale.US, "%d:%02d", remaining / 60_000, (remaining / 1_000) % 60),
+                    )
+                } else {
+                    stringResource(R.string.share_files_status_expired)
+                }
+
+            "waiting" -> stringResource(R.string.share_files_status_waiting)
+            "paired" -> stringResource(R.string.share_files_status_paired)
+            "paused" -> stringResource(R.string.share_files_status_paused)
+            "stopped" -> stringResource(R.string.share_files_status_stopped)
+            "expired" -> stringResource(R.string.share_files_status_expired)
+            "pending" -> stringResource(R.string.share_files_status_pending)
+            "failed" -> stringResource(R.string.share_files_status_failed)
+            "offline" -> stringResource(R.string.share_files_status_offline)
+            "revoked" -> stringResource(R.string.share_files_status_revoked)
+            else -> shareStatusLabel(share.status)
+        }
+    val color =
+        when (share.status) {
+            "active" -> MaterialTheme.colorScheme.primary
+            "expired", "failed", "revoked" -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.onSurfaceVariant
+        }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
+}
+
+@Composable
+private fun ScopeChip(wire: String) {
+    Surface(
+        shape = RoundedCornerShape(8.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Text(
+            text = scopeLabel(wire),
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun CreateShareCard(
+private fun CreateShareForm(
     label: String,
     onLabel: (String) -> Unit,
+    onRandomName: () -> Unit,
     preset: SharePreset,
     onPreset: (SharePreset) -> Unit,
     selectedScopes: Set<RelayScope>,
     onToggleScope: (RelayScope, Boolean) -> Unit,
     selectedUris: List<String>,
     onPickFiles: () -> Unit,
-    onCancel: (() -> Unit)?,
-    onCreate: () -> Unit,
+    onCancel: () -> Unit,
     busy: Boolean,
+    error: String?,
+    onCreate: () -> Unit,
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = label,
-                onValueChange = { onLabel(it.take(64)) },
-                label = { Text(stringResource(R.string.share_files_label)) },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            val presets = SharePreset.entries
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                presets.forEachIndexed { index, item ->
-                    SegmentedButton(
-                        selected = preset == item,
-                        onClick = { onPreset(item) },
-                        shape = SegmentedButtonDefaults.itemShape(index = index, count = presets.size),
-                        modifier = Modifier.weight(1f),
-                        icon = {},
-                        contentPadding = PaddingValues(horizontal = 4.dp),
-                        label = {
-                            Text(
-                                text =
-                                    stringResource(
-                                        when (item) {
-                                            SharePreset.RECOMMENDED -> R.string.share_files_preset_recommended
-                                            SharePreset.EVERYTHING -> R.string.share_files_preset_everything
-                                            SharePreset.CUSTOMIZE -> R.string.share_files_preset_customize
-                                        },
-                                    ),
-                                style = MaterialTheme.typography.labelMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        },
-                    )
-                }
-            }
-            Text(
-                text =
-                    stringResource(
-                        when (preset) {
-                            SharePreset.RECOMMENDED -> R.string.share_files_preset_recommended_help
-                            SharePreset.EVERYTHING -> R.string.share_files_preset_everything_help
-                            SharePreset.CUSTOMIZE -> R.string.share_files_customize_help
-                        },
-                    ),
-                style = MaterialTheme.typography.bodySmall,
-                color =
-                    if (preset == SharePreset.EVERYTHING) {
-                        MaterialTheme.colorScheme.error
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-            )
-            Text(
-                text = stringResource(R.string.share_files_scope_heading),
-                style = MaterialTheme.typography.titleSmall,
-            )
-            val scopes = RelayScope.fixed + RelayScope.USER_SELECTED
-            scopes.forEach { relayScope ->
-                val checked = relayScope in selectedScopes
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked = checked,
-                        onCheckedChange = { onToggleScope(relayScope, it) },
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(scopeLabel(relayScope.wire), style = MaterialTheme.typography.bodyMedium)
-                        val warning =
-                            when (relayScope.warning) {
-                                io.nekohasekai.sfa.vfs.relay.RelayWarning.AMBER ->
-                                    R.string.share_files_warning_amber_short
-                                io.nekohasekai.sfa.vfs.relay.RelayWarning.RED ->
-                                    R.string.share_files_warning_red_short
-                                io.nekohasekai.sfa.vfs.relay.RelayWarning.PICKER ->
-                                    R.string.share_files_warning_picker_short
-                            }
-                        Text(
-                            text = stringResource(warning),
-                            style = MaterialTheme.typography.bodySmall,
-                            color =
-                                if (relayScope.warning == io.nekohasekai.sfa.vfs.relay.RelayWarning.AMBER) {
-                                    MaterialTheme.colorScheme.tertiary
-                                } else {
-                                    MaterialTheme.colorScheme.error
-                                },
-                        )
-                    }
-                }
-            }
-            if (RelayScope.USER_SELECTED in selectedScopes) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = onPickFiles) {
-                        Text(stringResource(R.string.share_files_pick_files))
-                    }
-                    Text(
-                        text = pluralStringResource(R.plurals.share_files_selected_count, selectedUris.size, selectedUris.size),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-            }
-            if (selectedScopes.isEmpty()) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = label,
+            onValueChange = { onLabel(it.take(64)) },
+            label = { Text(stringResource(R.string.share_files_label)) },
+            supportingText = {
                 Text(
-                    text = stringResource(R.string.share_files_scope_required),
+                    text = stringResource(R.string.share_files_name_help),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                )
+            },
+            singleLine = true,
+            trailingIcon = {
+                IconButton(onClick = onRandomName, enabled = !busy) {
+                    Icon(
+                        imageVector = Icons.Default.Casino,
+                        contentDescription = stringResource(R.string.share_files_random_name),
+                    )
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        val presets = SharePreset.entries
+        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+            presets.forEachIndexed { index, item ->
+                SegmentedButton(
+                    selected = preset == item,
+                    onClick = { onPreset(item) },
+                    shape = SegmentedButtonDefaults.itemShape(index = index, count = presets.size),
+                    modifier = Modifier.weight(1f),
+                    icon = {},
+                    contentPadding = PaddingValues(horizontal = 4.dp),
+                    label = {
+                        Text(
+                            text =
+                                stringResource(
+                                    when (item) {
+                                        SharePreset.RECOMMENDED -> R.string.share_files_preset_recommended
+                                        SharePreset.EVERYTHING -> R.string.share_files_preset_everything
+                                        SharePreset.CUSTOMIZE -> R.string.share_files_preset_customize
+                                    },
+                                ),
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = onCreate, enabled = !busy && selectedScopes.isNotEmpty()) {
-                    Text(stringResource(R.string.share_files_create))
+        }
+        Text(
+            text =
+                stringResource(
+                    when (preset) {
+                        SharePreset.RECOMMENDED -> R.string.share_files_preset_recommended_help
+                        SharePreset.EVERYTHING -> R.string.share_files_preset_everything_help
+                        SharePreset.CUSTOMIZE -> R.string.share_files_customize_help
+                    },
+                ),
+            style = MaterialTheme.typography.bodySmall,
+            color =
+                if (preset == SharePreset.EVERYTHING) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+        )
+        Text(
+            text = stringResource(R.string.share_files_scope_heading),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        val scopes = RelayScope.fixed + RelayScope.USER_SELECTED
+        scopes.forEach { relayScope ->
+            val checked = relayScope in selectedScopes
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = checked,
+                    onCheckedChange = { onToggleScope(relayScope, it) },
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(scopeLabel(relayScope.wire), style = MaterialTheme.typography.bodyMedium)
+                    val warning =
+                        when (relayScope.warning) {
+                            io.nekohasekai.sfa.vfs.relay.RelayWarning.AMBER ->
+                                R.string.share_files_warning_amber_short
+                            io.nekohasekai.sfa.vfs.relay.RelayWarning.RED ->
+                                R.string.share_files_warning_red_short
+                            io.nekohasekai.sfa.vfs.relay.RelayWarning.PICKER ->
+                                R.string.share_files_warning_picker_short
+                        }
+                    Text(
+                        text = stringResource(warning),
+                        style = MaterialTheme.typography.bodySmall,
+                        color =
+                            if (relayScope.warning == io.nekohasekai.sfa.vfs.relay.RelayWarning.AMBER) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                    )
                 }
-                onCancel?.let { cancel ->
-                    TextButton(onClick = cancel, enabled = !busy) {
-                        Text(stringResource(R.string.share_files_cancel))
-                    }
+            }
+        }
+        if (RelayScope.USER_SELECTED in selectedScopes) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onPickFiles) {
+                    Text(stringResource(R.string.share_files_pick_files))
                 }
+                Text(
+                    text = pluralStringResource(R.plurals.share_files_selected_count, selectedUris.size, selectedUris.size),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            }
+        }
+        if (selectedScopes.isEmpty()) {
+            Text(
+                text = stringResource(R.string.share_files_scope_required),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        error?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(
+                onClick = onCreate,
+                enabled = !busy && label.isNotBlank() && selectedScopes.isNotEmpty(),
+            ) {
+                Text(stringResource(R.string.share_files_create))
+            }
+            TextButton(onClick = onCancel, enabled = !busy) {
+                Text(stringResource(R.string.share_files_cancel))
             }
         }
     }
@@ -614,6 +758,7 @@ private fun CreateShareCard(
 private fun PairingDialog(
     pairing: VfsPairingUi?,
     now: Long,
+    loading: Boolean,
     error: String?,
     refilling: Boolean,
     onCopy: (String) -> Unit,
@@ -621,6 +766,24 @@ private fun PairingDialog(
     onDismiss: () -> Unit,
 ) {
     var copied by remember(pairing?.code) { mutableStateOf(false) }
+    val remaining = pairing?.let { (it.expiresAt - now).coerceAtLeast(0) }
+    val statusText =
+        when {
+            loading -> stringResource(R.string.share_files_pairing_preparing)
+            pairing == null -> stringResource(R.string.share_files_status_expired)
+            remaining != null && remaining > 0 ->
+                stringResource(
+                    R.string.share_files_pairing_expires,
+                    String.format(Locale.US, "%d:%02d", remaining / 60_000, (remaining / 1_000) % 60),
+                )
+            else -> stringResource(R.string.share_files_status_expired)
+        }
+    val statusColor =
+        when {
+            loading -> MaterialTheme.colorScheme.onSurfaceVariant
+            pairing == null || remaining == 0L -> MaterialTheme.colorScheme.error
+            else -> MaterialTheme.colorScheme.primary
+        }
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             shape = RoundedCornerShape(28.dp),
@@ -629,80 +792,106 @@ private fun PairingDialog(
         ) {
             Column(
                 modifier = Modifier.padding(24.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text(
-                    text = stringResource(R.string.share_files_pairing_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-                if (pairing == null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top,
+                ) {
                     Text(
-                        text = stringResource(R.string.share_files_pairing_expired),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
+                        text = stringResource(R.string.share_files_pairing_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.weight(1f),
                     )
-                } else {
-                    val remaining = (pairing.expiresAt - now).coerceAtLeast(0)
-                    val display = String.format(Locale.US, "%d:%02d", remaining / 60_000, (remaining / 1_000) % 60)
-                    val pairingLine =
-                        stringResource(
-                            R.string.share_files_pairing_line,
-                            pairing.linkId,
-                            pairing.code,
-                        )
-                    SelectionContainer {
+                    Text(
+                        text = statusText,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = statusColor,
+                        maxLines = 1,
+                    )
+                }
+                when {
+                    loading -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                            )
+                            Text(
+                                text = stringResource(R.string.share_files_pairing_preparing),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+
+                    pairing == null -> {
                         Text(
-                            text = pairingLine,
+                            text = stringResource(R.string.share_files_pairing_expired),
                             style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.share_files_pairing_expires, display),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Button(
-                            onClick = {
-                                onCopy(pairingLine)
-                                copied = true
-                            },
-                            modifier = Modifier.weight(1f),
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                        ) {
-                            Text(
-                                text =
-                                    stringResource(
-                                        if (copied) R.string.share_files_copied else R.string.share_files_copy_pairing,
-                                    ),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        OutlinedButton(
-                            onClick = onRefill,
-                            enabled = !refilling,
-                            contentPadding = PaddingValues(horizontal = 12.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.share_files_refill),
-                                maxLines = 1,
-                                softWrap = false,
-                            )
-                        }
-                    }
-                    error?.let {
-                        Text(
-                            text = it,
-                            style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
+
+                    else -> {
+                        val pairingLine =
+                            stringResource(
+                                R.string.share_files_pairing_line,
+                                pairing.linkId,
+                                pairing.code,
+                            )
+                        SelectionContainer {
+                            Text(
+                                text = pairingLine,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Button(
+                                onClick = {
+                                    onCopy(pairingLine)
+                                    copied = true
+                                },
+                                modifier = Modifier.weight(1f),
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                            ) {
+                                Text(
+                                    text =
+                                        stringResource(
+                                            if (copied) R.string.share_files_copied else R.string.share_files_copy_pairing,
+                                        ),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = onRefill,
+                                enabled = !refilling,
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.share_files_refill),
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
+                    }
+                }
+                error?.let {
+                    Text(
+                        text = it,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
                 }
             }
         }

@@ -1,6 +1,6 @@
 # Share Key VFS v1 战役板
 
-状态：B3 已发布（2026-11-29）：Relay 认证收敛为每设备 Relay API Key；B2 基线保留。dev 上另有一条未发版的 Relay API Key 形状校验（`rak_` + 43 字符），不改变 Portal 生成的 Key。合同见 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。合同与参考冲突时以合同为准。
+状态：B4 发版中（2026-11-29）：VFS 边界文案、New Link 抽屉、必填/随机 Name、Link 卡片配对状态与 Scope chips、可选中文本、配对弹卡即时打开；B3 基线保留。合同见 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。合同与参考冲突时以合同为准。
 
 ## 目标与验收
 
@@ -43,8 +43,8 @@
 | 合同/参考拆分 | commit `b47788f`（origin 推送待网络恢复） |
 | Portal 侦察 | server.mjs relay listener、handleRequest/handleUpgrade、hooks.mjs、install-launchd.sh（历史行） |
 | App 侦察 | VirtualDirectoryProtocol.kt、VfsSharingService.kt、SettingsScreen.kt、Navigation.kt、McpRuntime.kt（历史行；旧类已删除） |
-| Portal 实现 | `clawdy-portal` `2eeb15b`；`pnpm check` 187/187；部署 `~/.clawdy-portal` 成功，Relay 页与 `/relay/api` 已渲染；`vfsc links` 只列当前 Link，旧本地 key 先隔离 7 天再清理，`--local` 仅诊断 |
-| App 实现 | WonderSing `dev`；VFS 入口在首页 Dashboard 卡片，Relay 配置在 Settings → VFS Relay；682 JVM tests / 0 failures；Relay API Key 对话框与 Test connection 已本地渲染/连接生产 Relay 验证 |
+| Portal 实现 | `clawdy-portal` `319f000`；`pnpm check` 187/187；部署 `~/.clawdy-portal` 成功；Relay 页与 CLI 已去掉 Provider 应用名/操作路径；`vfsc links` 只列当前 Link，旧本地 key 隔离 7 天后清理 |
+| App 实现 | WonderSing `dev`；684 JVM tests / 0 failures；B4 UI 已在模拟器渲染：New Link 抽屉、必填/随机 Name、配对状态、Scope chips、文本选择、配对弹卡秒开 |
 | 旧路径清理 | WonderSing `099a6bf`：删除旧 vfs provider/consent/MCP tool/flag，保留 Relay 复用的只读 source；JVM 830 → 681。Portal `3c91b21`：删除 vfsd、`/vfs/provider`、VFS MCP 工具，job 改为本机 `/work`；Portal 208 → 187，lint 通过，已部署 `~/.clawdy-portal`，`vfsc status` → socket/relay ok |
 | CLI | `vfsc`（Portal commit `3c91b21`）；安装到 `$HOME/bin/vfsc`；`--link` 选择器、`links`、`status --probe`、命令前后选项可用；Portal 187 用例绿 |
 | 真机 E2E | B3 安装后 Portal 已出现真实设备与 1 条 Link（新 Relay API Key 流程跑通）；待主人继续引导 pair/list/read/Revoke/自动连接/离线/重启/Doze |
