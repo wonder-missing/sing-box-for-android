@@ -68,6 +68,17 @@ class RelayRuntimePolicyTest {
             RelayRuntimePolicy.shareStatus(base, "p", "https://x"),
         )
         assertEquals(
+            "paired",
+            RelayRuntimePolicy.shareStatus(
+                base.copy(
+                    registrationState = VfsShareRecord.STATE_REGISTERED,
+                    pairState = VfsShareRecord.PAIR_CONSUMED,
+                ),
+                "p",
+                "https://x",
+            ),
+        )
+        assertEquals(
             "offline",
             RelayRuntimePolicy.shareStatus(base, "other", "https://other"),
         )

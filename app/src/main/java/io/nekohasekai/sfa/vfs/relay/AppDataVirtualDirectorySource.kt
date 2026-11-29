@@ -34,7 +34,14 @@ class AppDataVirtualDirectorySource(
                     "appdata/proxy-groups/$PROXY_GROUPS_NAME",
                     proxyGroupsJson(),
                 )
-            "logs" -> generatedStat(segments, LOGS_NAME, "appdata/logs/$LOGS_NAME", redactedLogs())
+            "logs" ->
+                generatedStat(
+                    segments,
+                    LOGS_NAME,
+                    "appdata/logs/$LOGS_NAME",
+                    redactedLogs(),
+                    TEXT_MIME,
+                )
             "telemetry" -> telemetryStat(segments)
             "diagnostics" -> diagnosticsStat(segments)
             else -> throw notFound()
@@ -65,7 +72,7 @@ class AppDataVirtualDirectorySource(
 
             "logs" -> {
                 if (segments.size != 1) throw notSupported()
-                listOf(generatedEntry("appdata/logs/$LOGS_NAME", redactedLogs()))
+                listOf(generatedEntry("appdata/logs/$LOGS_NAME", redactedLogs(), TEXT_MIME))
             }
 
             "telemetry" -> telemetryList(segments)
@@ -191,11 +198,12 @@ class AppDataVirtualDirectorySource(
         fileName: String,
         path: String,
         content: String,
+        mimeType: String = JSON_MIME,
     ): VfsEntry {
         val parent = path.substringBeforeLast('/')
         if (segments.size == 1) return directory(parent, segments.first())
         if (segments.size != 2 || segments[1] != fileName) throw notFound()
-        return generatedEntry(path, content)
+        return generatedEntry(path, content, mimeType)
     }
 
     private fun activityFile(): File? {
@@ -245,6 +253,7 @@ class AppDataVirtualDirectorySource(
     private fun generatedEntry(
         path: String,
         content: String,
+        mimeType: String = JSON_MIME,
     ): VfsEntry {
         val bytes = content.toByteArray(Charsets.UTF_8)
         return VfsEntry(
@@ -253,7 +262,7 @@ class AppDataVirtualDirectorySource(
             isDirectory = false,
             size = bytes.size.toLong(),
             mtimeMs = now(),
-            mimeType = "application/json; charset=utf-8",
+            mimeType = mimeType,
             etag = "\"${bytes.size}-${contentHash(bytes)}\"",
         )
     }
@@ -341,6 +350,8 @@ class AppDataVirtualDirectorySource(
         private const val LOGS_NAME = "app.log"
         private const val DIAGNOSTICS_NAME = "index.json"
         private const val MAX_LOG_BYTES = 256 * 1024
+        private const val JSON_MIME = "application/json; charset=utf-8"
+        private const val TEXT_MIME = "text/plain; charset=utf-8"
     }
 }
 

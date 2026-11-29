@@ -215,7 +215,14 @@ class RelaySourceTest {
     @Test
     fun appDataLogsAreRedactedAndDiagnosticsExists() =
         runBlocking {
-            val source = source(setOf(RelayScope.APP_DATA_LOGS, RelayScope.APP_DATA_DIAGNOSTICS))
+            val source = source(setOf(RelayScope.APP_DATA_ACTIVITY, RelayScope.APP_DATA_LOGS, RelayScope.APP_DATA_DIAGNOSTICS))
+            val activity = source.stat("/appdata/activity/events.jsonl")
+            assertEquals("application/x-ndjson; charset=utf-8", activity.mimeType)
+            assertEquals("text/plain; charset=utf-8", source.stat("/appdata/logs/app.log").mimeType)
+            assertEquals(
+                "application/json; charset=utf-8",
+                source.stat("/appdata/diagnostics/index.json").mimeType,
+            )
             val log = source.read("/appdata/logs/app.log", 0, 4096, null)
             val text = String(log.data, Charsets.UTF_8)
             assertFalse(text.contains("supersecret"))

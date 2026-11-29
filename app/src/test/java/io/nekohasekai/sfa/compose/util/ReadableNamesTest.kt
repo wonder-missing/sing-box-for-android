@@ -23,4 +23,14 @@ class ReadableNamesTest {
             ReadableNames.next(Random(7)),
         )
     }
+
+    @Test
+    fun excludedNamesAreNotRepeated() {
+        val random = Random(11)
+        val used = mutableSetOf<String>()
+        repeat(50) {
+            val name = ReadableNames.next(random, excluding = used)
+            assertTrue("$name was already used", used.add(name))
+        }
+    }
 }

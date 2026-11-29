@@ -27,7 +27,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -136,6 +136,7 @@ fun VfsScreen(navController: NavController) {
     var selectedScopes by remember { mutableStateOf(RelayScope.recommended()) }
     var selectedUris by remember { mutableStateOf<List<String>>(emptyList()) }
     var label by remember { mutableStateOf("") }
+    var recentNames by remember { mutableStateOf<Set<String>>(emptySet()) }
     var pairingShareId by remember { mutableStateOf<String?>(null) }
     var pairingLoading by remember { mutableStateOf(false) }
     var pairingError by remember { mutableStateOf<String?>(null) }
@@ -324,7 +325,14 @@ fun VfsScreen(navController: NavController) {
                 CreateShareForm(
                     label = label,
                     onLabel = { label = it },
-                    onRandomName = { label = ReadableNames.next() },
+                    onRandomName = {
+                        val name =
+                            ReadableNames.next(
+                                excluding = recentNames + shares.map { it.label }.filter { it.isNotBlank() },
+                            )
+                        recentNames = recentNames + name
+                        label = name
+                    },
                     preset = preset,
                     onPreset = { chosen ->
                         preset = chosen
@@ -373,8 +381,10 @@ fun VfsScreen(navController: NavController) {
     }
 
     pairingShareId?.let { shareId ->
+        val pairingShare = shares.firstOrNull { it.shareId == shareId }
         PairingDialog(
             pairing = VfsRelayRuntime.pairingUi(shareId),
+            paired = pairingShare?.status == "paired",
             now = tick,
             loading = pairingLoading,
             error = pairingError,
@@ -627,7 +637,7 @@ private fun CreateShareForm(
             trailingIcon = {
                 IconButton(onClick = onRandomName, enabled = !busy) {
                     Icon(
-                        imageVector = Icons.Default.Casino,
+                        imageVector = Icons.Default.AutoAwesome,
                         contentDescription = stringResource(R.string.share_files_random_name),
                     )
                 }
@@ -757,6 +767,7 @@ private fun CreateShareForm(
 @Composable
 private fun PairingDialog(
     pairing: VfsPairingUi?,
+    paired: Boolean,
     now: Long,
     loading: Boolean,
     error: String?,
@@ -770,6 +781,7 @@ private fun PairingDialog(
     val statusText =
         when {
             loading -> stringResource(R.string.share_files_pairing_preparing)
+            paired -> stringResource(R.string.share_files_status_paired)
             pairing == null -> stringResource(R.string.share_files_status_expired)
             remaining != null && remaining > 0 ->
                 stringResource(
@@ -781,6 +793,7 @@ private fun PairingDialog(
     val statusColor =
         when {
             loading -> MaterialTheme.colorScheme.onSurfaceVariant
+            paired -> MaterialTheme.colorScheme.primary
             pairing == null || remaining == 0L -> MaterialTheme.colorScheme.error
             else -> MaterialTheme.colorScheme.primary
         }
@@ -826,6 +839,14 @@ private fun PairingDialog(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                    }
+
+                    paired -> {
+                        Text(
+                            text = stringResource(R.string.share_files_pairing_paired),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
                     }
 
                     pairing == null -> {

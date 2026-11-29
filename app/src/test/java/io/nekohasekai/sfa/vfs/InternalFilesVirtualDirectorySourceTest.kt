@@ -60,6 +60,16 @@ class InternalFilesVirtualDirectorySourceTest {
         }
 
     @Test
+    fun jsonLinesUseTheNdjsonMimeType() =
+        runBlocking {
+            write("activity/events.jsonl", "{}")
+            assertEquals(
+                "application/x-ndjson; charset=utf-8",
+                source().stat("activity/events.jsonl").mimeType,
+            )
+        }
+
+    @Test
     fun vfsStateIsNotFoundAndNotListed() =
         runBlocking {
             write("vfs/trust.json", "private")

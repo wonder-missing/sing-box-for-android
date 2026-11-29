@@ -75,6 +75,26 @@ object ReadableNames {
             "Wind",
         )
 
-    fun next(random: Random = Random.Default): String =
-        "${adjectives.random(random)} ${nouns.random(random)}"
+    private val allNames: List<String> =
+        adjectives.flatMap { adjective ->
+            nouns.map { noun -> "$adjective $noun" }
+        }
+
+    /**
+     * Picks a name outside [excluding]. Callers pass names already shown in the
+     * current form or used by existing Links, so repeated taps do not visibly
+     * repeat a name while the full set is still available.
+     */
+    fun next(
+        random: Random = Random.Default,
+        excluding: Set<String> = emptySet(),
+    ): String {
+        val available =
+            if (excluding.isEmpty()) {
+                allNames
+            } else {
+                allNames.filterNot { it in excluding }
+            }
+        return (available.ifEmpty { allNames }).random(random)
+    }
 }
