@@ -78,7 +78,7 @@ object AndroidRelaySources {
                 )
             }
         val linkIdRaw = RelayBase64.decodeUrl(share.linkId)
-            ?: throw RelayStoreException("Share link id is not valid base64url.")
+            ?: throw RelayStoreException("Link id is not valid base64url.")
         return RelayAbsoluteSource(
             scopes = share.concreteScopes,
             internalFiles = internalSource,

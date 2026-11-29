@@ -98,7 +98,6 @@ class RelayServerNoMcpTest {
                 "share_files_add_server_title",
                 "share_files_server_name",
                 "share_files_server_url",
-                "share_files_server_url_help",
                 "share_files_server_api_key",
                 "share_files_no_server",
                 "share_files_server_has_shares",

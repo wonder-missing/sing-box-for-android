@@ -26,7 +26,7 @@ object NoopVfsShareCipher : VfsShareCipher {
     override fun encrypt(
         aad: String,
         plaintext: ByteArray,
-    ): String = throw IllegalStateException("VFS Share Key VFS is not supported on this build")
+    ): String = throw IllegalStateException("VFS is not supported on this build")
 
     override fun decrypt(
         aad: String,

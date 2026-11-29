@@ -490,12 +490,6 @@ private fun ServerEditorDialog(
                     value = url,
                     onValueChange = { url = it.trim() },
                     label = { Text(stringResource(R.string.share_files_server_url)) },
-                    supportingText = {
-                        Text(
-                            stringResource(R.string.share_files_server_url_help),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

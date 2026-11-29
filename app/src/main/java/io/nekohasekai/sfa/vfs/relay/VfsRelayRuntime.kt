@@ -159,12 +159,12 @@ object VfsRelayRuntime {
                 _state.value =
                     if (error.retryable) {
                         VfsRelayState.Error(
-                            error.message ?: "Share storage is temporarily unavailable.",
+                            error.message ?: "Link storage is temporarily unavailable.",
                             "Open VFS to retry. If this persists, check free space and file permissions.",
                         )
                     } else {
                         VfsRelayState.Error(
-                            error.message ?: "The Share list is damaged.",
+                            error.message ?: "The Link list is damaged.",
                             "Reset VFS data, or restore the relay state under noBackupFilesDir/vfs/relay from a backup.",
                             resetRecommended = true,
                         )
@@ -254,7 +254,7 @@ object VfsRelayRuntime {
                 if (settings.desiredConnected || client?.isOpen() == true) {
                     throw RelayProvisionException(
                         "DISCONNECT_FIRST",
-                        "Revoke this Relay Server's Shares before switching Relay Servers.",
+                        "Revoke this Relay Server's Links before switching Relay Servers.",
                         false,
                     )
                 }
@@ -274,7 +274,7 @@ object VfsRelayRuntime {
                 if (settings.selectedServerId == serverId && (settings.desiredConnected || client?.isOpen() == true)) {
                     throw RelayProvisionException(
                         "DISCONNECT_FIRST",
-                        "Revoke this Relay Server's Shares before deleting it.",
+                        "Revoke this Relay Server's Links before deleting it.",
                         false,
                     )
                 }
@@ -285,7 +285,7 @@ object VfsRelayRuntime {
                 if (shares.isNotEmpty()) {
                     throw RelayProvisionException(
                         "SERVER_HAS_SHARES",
-                        "This Relay Server still has Shares. Revoke them first.",
+                        "This Relay Server still has Links. Revoke them first.",
                         false,
                     )
                 }
@@ -312,7 +312,7 @@ object VfsRelayRuntime {
             if (settings.selectedServer() == null) {
                 throw RelayProvisionException(
                     "NO_SERVER",
-                    "Select a Relay Server in Settings first.",
+                    "Select a Relay Server first.",
                     false,
                 )
             }
@@ -445,7 +445,7 @@ object VfsRelayRuntime {
             if (RelayForegroundGuard.blocked(VfsSharingService.start(context), true)) {
                 throw RelayProvisionException(
                     "FOREGROUND_SERVICE_BLOCKED",
-                    "Android blocked the sharing notification, so WonderSing is not sharing. Open VFS to retry.",
+                    "Android blocked the sharing notification, so sharing is stopped. Open VFS to retry.",
                     true,
                 )
             }
@@ -501,7 +501,7 @@ object VfsRelayRuntime {
             if (RelayForegroundGuard.blocked(started = true, serviceActive = VfsSharingService.isActive())) {
                 throw RelayProvisionException(
                     "FOREGROUND_SERVICE_BLOCKED",
-                    "Android stopped the sharing notification, so WonderSing is not sharing. Open VFS to retry.",
+                    "Android stopped the sharing notification, so sharing is stopped. Open VFS to retry.",
                     true,
                 )
             }
@@ -567,7 +567,7 @@ object VfsRelayRuntime {
             client = null
             throw RelayProvisionException(
                 "RELAY_UNREACHABLE",
-                "Could not open the Relay Server connection. Check the server and your network.",
+                "Could not open the Relay Server connection. Check the Relay Server and network connection.",
                 true,
             )
         }
@@ -589,7 +589,7 @@ object VfsRelayRuntime {
             throw RelayProvisionException(
                 "RELAY_UNREACHABLE",
                 (settled as? VfsRelayState.Error)?.message
-                    ?: "The Relay Server connection is not ready. Check the server and your network.",
+                    ?: "The Relay Server connection is not ready. Check the Relay Server and network connection.",
                 true,
             )
         }
@@ -609,7 +609,7 @@ object VfsRelayRuntime {
             client?.close(1000, "sharing stopped")
             return
         }
-        _state.value = VfsRelayState.Connecting("Registering Shares")
+        _state.value = VfsRelayState.Connecting("Registering Links")
         registerAll(context, generation)
         if (serverStore?.load()?.desiredConnected != true) return
         if (generation != clientGeneration) return
@@ -747,7 +747,7 @@ object VfsRelayRuntime {
                                                     it.registrationState
                                                 },
                                             lastError = error.message
-                                                ?: "The Relay Server no longer knows this Share. Create a new Share.",
+                                                ?: "The Relay Server no longer knows this Link. Create a new Link.",
                                         )
                                     }
                                 }
@@ -755,7 +755,7 @@ object VfsRelayRuntime {
                             repository().update(updated.shareId) {
                                 it.copy(
                                     registrationState = VfsShareRecord.STATE_FAILED,
-                                    lastError = "The Relay Server no longer knows this Share. Create a new Share.",
+                                    lastError = "The Relay Server no longer knows this Link. Create a new Link.",
                                 )
                             }
                         }
@@ -765,7 +765,7 @@ object VfsRelayRuntime {
                         repository().update(updated.shareId) {
                             it.copy(
                                 registrationState = VfsShareRecord.STATE_FAILED,
-                                lastError = "This Share belongs to another device. Revoke it locally and create a new Share.",
+                                lastError = "This Link belongs to another device. Revoke it and create a new Link.",
                             )
                         }
 
@@ -773,7 +773,7 @@ object VfsRelayRuntime {
                         repository().update(updated.shareId) {
                             it.copy(
                                 registrationState = VfsShareRecord.STATE_FAILED,
-                                lastError = "The Relay Server revoked this Share. Create a new Share.",
+                                lastError = "The Relay Server revoked this Link. Create a new Link.",
                             )
                         }
 
@@ -781,7 +781,7 @@ object VfsRelayRuntime {
                         repository().update(updated.shareId) {
                             it.copy(
                                 registrationState = VfsShareRecord.STATE_FAILED,
-                                lastError = "The Relay Server rejected this device identity. Reset VFS data and create a new Share.",
+                                lastError = "The Relay Server rejected this device identity. Add a new device on the Relay Server and create a new Link.",
                             )
                         }
                 }
@@ -1401,7 +1401,7 @@ object VfsRelayRuntime {
                 }
             val existing = repository().load().filter { it.revokedAt == null && it.registrationState != VfsShareRecord.STATE_FAILED }
             if (existing.count { it.serverId == server.id && it.canonicalBase == server.baseUrl } >= MAX_SHARES) {
-                throw RelayProvisionException("SHARE_LIMIT", "This Relay Server already has 8 Shares. Revoke one first.", false)
+                throw RelayProvisionException("SHARE_LIMIT", "This Relay Server already has 8 Links. Revoke one first.", false)
             }
             if (scopes.isEmpty()) throw RelayProvisionException("EMPTY_SCOPE", "Choose at least one scope.", false)
             val cleanLabel = sanitizeLabel(label)
@@ -1455,7 +1455,7 @@ object VfsRelayRuntime {
                 checkStore()
                 val record =
                     latestShare(shareId)
-                        ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Share no longer exists.", false)
+                        ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Link no longer exists.", false)
                 if (record.revokedAt != null) return@runCatching
                 if (record.registrationState == VfsShareRecord.STATE_REGISTERED) return@runCatching
                 if (_state.value is VfsRelayState.Connected) {
@@ -1483,9 +1483,9 @@ object VfsRelayRuntime {
         while (true) {
             val record =
                 latestShare(shareId)
-                    ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Share no longer exists.", false)
+                    ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Link no longer exists.", false)
             if (record.revokedAt != null) {
-                throw RelayProvisionException("SHARE_REVOKED", "This Share was revoked.", false)
+                throw RelayProvisionException("SHARE_REVOKED", "This Link was revoked.", false)
             }
             when (record.registrationState) {
                 VfsShareRecord.STATE_REGISTERED -> return record
@@ -1526,8 +1526,8 @@ object VfsRelayRuntime {
                 throw RelayProvisionException("NOT_CONNECTED", "VFS could not reach the Relay Server.", false)
             }
             var record = latestShare(shareId)
-                ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Share no longer exists.", false)
-            if (record.revokedAt != null) throw RelayProvisionException("SHARE_REVOKED", "This Share was revoked.", false)
+                ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Link no longer exists.", false)
+            if (record.revokedAt != null) throw RelayProvisionException("SHARE_REVOKED", "This Link was revoked.", false)
             if (record.stopped) {
                 record =
                     repository().update(shareId) { current ->
@@ -1552,14 +1552,14 @@ object VfsRelayRuntime {
             if (ready.serverId != server.id || ready.canonicalBase != server.baseUrl) {
                 throw RelayProvisionException(
                     "SHARE_OFFLINE",
-                    "This Share belongs to another Relay Server. Switch to that Relay Server first.",
+                    "This Link belongs to another Relay Server. Switch to that Relay Server first.",
                     false,
                 )
             }
             if (ready.registrationState != VfsShareRecord.STATE_REGISTERED ||
                 !linkGate.canSendPair(ready.linkId)
             ) {
-                throw RelayProvisionException("SHARE_NOT_REGISTERED", "This Share is not registered with the Relay Server. Reconnect and try again.", true)
+                throw RelayProvisionException("SHARE_NOT_REGISTERED", "This Link is not registered with the Relay Server. Reconnect and try again.", true)
             }
             val now = System.currentTimeMillis()
             pairResponseCache.keys.removeIf { it.startsWith("${ready.linkId}|") }
@@ -1584,7 +1584,7 @@ object VfsRelayRuntime {
                     }
                 } ?: throw RelayProvisionException(
                     "SHARE_CHANGED",
-                    "This Share changed or was revoked. Reconnect and try again.",
+                    "This Link changed or was revoked. Reconnect and try again.",
                     true,
                 )
             codes.put(VfsPairingCode(shareId, pairId, code, now, expiresAt))
@@ -1628,8 +1628,8 @@ object VfsRelayRuntime {
             }
             val record =
                 latestShare(shareId)
-                    ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Share no longer exists.", false)
-            if (record.revokedAt != null) throw RelayProvisionException("SHARE_REVOKED", "This Share was revoked.", false)
+                    ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Link no longer exists.", false)
+            if (record.revokedAt != null) throw RelayProvisionException("SHARE_REVOKED", "This Link was revoked.", false)
             if (record.stopped) throw RelayProvisionException("SHARE_PAUSED", "This Link is stopped.", false)
             val current = codes.get(shareId)
                 ?: throw RelayProvisionException("PAIR_NOT_READY", "This code is no longer active.", false)
@@ -1743,9 +1743,9 @@ object VfsRelayRuntime {
                 checkStore()
                 val current =
                     latestShare(shareId)
-                        ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Share no longer exists.", false)
+                        ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Link no longer exists.", false)
                 if (current.revokedAt != null || current.revokingAt != null) {
-                    throw RelayProvisionException("SHARE_REVOKED", "This Share was revoked.", false)
+                    throw RelayProvisionException("SHARE_REVOKED", "This Link was revoked.", false)
                 }
                 if (stopped) {
                     codes.remove(shareId)
@@ -1881,7 +1881,7 @@ object VfsRelayRuntime {
             ensure(context)
             checkStore()
             val record = latestShare(shareId)
-                ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Share no longer exists.", false)
+                ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Link no longer exists.", false)
             val revoked =
                 repository().update(shareId) { current ->
                     if (current.revokedAt != null || current.revokingAt != null) {
@@ -1898,7 +1898,7 @@ object VfsRelayRuntime {
                             lastError = null,
                         )
                     }
-                } ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Share no longer exists.", false)
+                } ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Link no longer exists.", false)
             codes.remove(shareId)
             expiryJobs.remove(shareId)?.cancel()
             revokedLinkIds.add(revoked.linkId)
@@ -2227,7 +2227,7 @@ object VfsRelayRuntime {
         if (storeBlocked) {
             throw RelayProvisionException(
                 "SHARE_STORE_CORRUPT",
-                "The Share list is damaged. Restore or remove noBackupFilesDir/vfs/relay/shares.json first.",
+                "The Link list is damaged. Restore or remove noBackupFilesDir/vfs/relay/shares.json first.",
                 false,
             )
         }

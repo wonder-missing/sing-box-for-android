@@ -136,11 +136,10 @@
     <string name="share_files_edit_server_title">Edit Relay</string>
     <string name="share_files_server_name">Name</string>
     <string name="share_files_server_url">Relay URL</string>
-    <string name="share_files_server_url_help">Copy the Relay URL from the Relay page.</string>
     <string name="share_files_server_api_key">Relay API Key</string>
     <string name="share_files_server_api_key_keep">Leave blank to keep the current API Key.</string>
     <string name="share_files_no_server">Add a Relay to start.</string>
-    <string name="share_files_server_has_shares">This Relay still has Links. Reset Links from its menu first.</string>
+    <string name="share_files_server_has_shares">This Relay still has Links. Reset Links first.</string>
     <string name="share_files_edit">Edit</string>
     <string name="share_files_delete">Delete</string>
     <string name="share_files_save">Save</string>
@@ -364,8 +363,8 @@
     <string name="notification_settings">Notification</string>
     <string name="enable_notification">Enable Notification</string>
     <string name="dynamic_notification">Display realtime speed in notification</string>
-    <string name="disable_notification_description">Due to Android restrictions, you must first grant notification permission, then go to Settings to disable the notification category.</string>
-    <string name="disable_notification_description_legacy">Due to Android restrictions, you must first grant notification permission, then go to App Info to disable notifications.</string>
+    <string name="disable_notification_description">Android requires notification permission before the notification category can be disabled in Settings.</string>
+    <string name="disable_notification_description_legacy">Android requires notification permission before notifications can be disabled in App Info.</string>
     <string name="allow_bypass">Allow Bypass</string>
     <string name="allow_bypass_description">If enabled, applications can bypass this VPN connection and instead use the underlying network directly.</string>
     <string name="android_documentation">Android Documentation</string>
@@ -414,7 +413,7 @@
 
     <!-- Permissions -->
     <string name="background_permission">Background permission</string>
-    <string name="background_permission_description">Apply for the necessary permissions in order for the VPN to function properly.\n\nIf you are using a device made by a Chinese company, the card may not disappear after the permission is granted.</string>
+    <string name="background_permission_description">Apply for the necessary permissions in order for the VPN to function properly.\n\nOn some vendor builds, the card may not disappear after the permission is granted.</string>
     <string name="request_background_permission">Ignore</string>
     <string name="location_permission_title">Location permission</string>
     <string name="location_permission_description">Your profile contains &lt;strong&gt;&lt;tt&gt;wifi_ssid&lt;/tt&gt; or &lt;tt&gt;wifi_bssid&lt;/tt&gt; routing rules&lt;/strong&gt;. To make them work, sing-box uses the &lt;strong&gt;location&lt;/strong&gt; permission &lt;strong&gt;in the background&lt;/strong&gt; to get information about the connected Wi-Fi network. The information will be used &lt;strong&gt;for routing purposes only&lt;/strong&gt;.</string>

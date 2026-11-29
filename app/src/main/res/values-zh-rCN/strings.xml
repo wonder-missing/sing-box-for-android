@@ -251,8 +251,8 @@
     <string name="notification_settings">通知</string>
     <string name="enable_notification">启用通知</string>
     <string name="dynamic_notification">在通知中显示实时网速</string>
-    <string name="disable_notification_description">由于 Android 限制，您需要先授权通知权限，然后前往系统设置中关闭通知类别。</string>
-    <string name="disable_notification_description_legacy">由于 Android 限制，您需要先授权通知权限，然后前往应用信息中关闭通知。</string>
+    <string name="disable_notification_description">由于 Android 限制，关闭通知类别前需要先授予通知权限。</string>
+    <string name="disable_notification_description_legacy">由于 Android 限制，关闭通知前需要先授予通知权限。</string>
     <string name="allow_bypass">允许绕过 VPN</string>
     <string name="allow_bypass_description">启用后，应用可以绕过此 VPN 连接，直接使用底层网络。</string>
     <string name="android_documentation">Android 文档</string>
@@ -301,7 +301,7 @@
 
     <!-- Permissions -->
     <string name="background_permission">后台权限</string>
-    <string name="background_permission_description">申请必要的权限以使 VPN 正常运行。\n\n如果您使用的是中国公司生产的设备，授予权限后此卡片可能仍会显示。</string>
+    <string name="background_permission_description">申请必要的权限以使 VPN 正常运行。\n\n在某些厂商的系统上，授予权限后此卡片可能仍会显示。</string>
     <string name="request_background_permission">忽略电池优化</string>
     <string name="location_permission_title">位置权限</string>
     <string name="location_permission_description">您的配置文件包含 &lt;strong&gt;&lt;tt&gt;wifi_ssid&lt;/tt&gt; 或 &lt;tt&gt;wifi_bssid&lt;/tt&gt; 路由规则&lt;/strong&gt;。为了使它们正常工作，sing-box 在&lt;strong&gt;后台&lt;/strong&gt;使用&lt;strong&gt;位置&lt;/strong&gt;权限来获取有关所连接 Wi-Fi 网络的信息。该信息将&lt;strong&gt;仅用于路由目的&lt;/strong&gt;。</string>
@@ -1007,11 +1007,10 @@
     <string name="share_files_edit_server_title">编辑 Relay</string>
     <string name="share_files_server_name">名称</string>
     <string name="share_files_server_url">Relay URL</string>
-    <string name="share_files_server_url_help">从 Relay 页面复制 Relay URL。</string>
     <string name="share_files_server_api_key">Relay API Key</string>
     <string name="share_files_server_api_key_keep">留空表示保留当前 API Key。</string>
     <string name="share_files_no_server">请先添加一个 Relay。</string>
-    <string name="share_files_server_has_shares">该 Relay 还有 Link，请先在菜单里 Reset Links。</string>
+    <string name="share_files_server_has_shares">该 Relay 还有 Link，请先 Reset Links。</string>
     <string name="share_files_edit">编辑</string>
     <string name="share_files_delete">删除</string>
     <string name="share_files_save">保存</string>

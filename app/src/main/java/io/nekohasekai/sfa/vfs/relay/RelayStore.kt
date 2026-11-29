@@ -101,7 +101,7 @@ class VfsShareStore(
             } catch (error: java.io.IOException) {
                 // A transient read failure is retryable and must not latch the
                 // store as permanently damaged.
-                throw RelayStoreException("Could not read the Share list: ${error.message}", retryable = true)
+                throw RelayStoreException("Could not read the Link list: ${error.message}", retryable = true)
             }
         val decoded =
             runCatching { json.decodeFromString(VfsShareFile.serializer(), text).shares }.getOrNull()
@@ -123,12 +123,12 @@ class VfsShareStore(
                     .toByteArray(Charsets.UTF_8),
             )
         } catch (error: java.io.IOException) {
-            throw RelayStoreException("Could not save the Share list: ${error.message}", retryable = true)
+            throw RelayStoreException("Could not save the Link list: ${error.message}", retryable = true)
         }
     }
 
     private fun corruptMessage(): String =
-        "The Share list is damaged. WonderSing left the file in place; revoke or restore it from a backup before creating new Shares."
+        "The Link list is damaged. The file was left in place; revoke or restore it from a backup before creating new Links."
 
     fun sealSecret(
         shareId: String,
@@ -140,7 +140,7 @@ class VfsShareStore(
 
     fun openSecret(record: VfsShareRecord): ByteArray =
         cipher.decrypt(VfsShareAad.shareSecret(record.shareId), record.secretCiphertext)
-            ?: throw RelayStoreException("Could not decrypt this Share. Its Keystore key is gone.")
+            ?: throw RelayStoreException("Could not decrypt this Link. Its Keystore key is gone.")
 
     fun newRecord(
         shareId: String,

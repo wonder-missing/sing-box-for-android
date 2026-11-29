@@ -170,7 +170,7 @@ class VfsRelayApiKeyProvisioner(
             status == 404 ->
                 RelayProvisionException(
                     "UNSUPPORTED_RELAY_SERVER",
-                    "This Relay Server does not support Share Key VFS.",
+                    "This Relay Server does not support VFS.",
                     false,
                 )
 
