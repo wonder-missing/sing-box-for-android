@@ -24,10 +24,15 @@
 
 ### VFS
 
-- [ ] **真机链路验收（Owner-led）**：安装 B6 后新建设备与 Relay API Key、创建 Link、
-  `vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、
-  离线/Doze 503、自动重连和 `status --probe` 退出码；已知文件 sha256 一致。
-- [ ] **稳定网络大包复测**：B6 后在手机静止、Wi-Fi/满格蜂窝下，保持 App 后台复测
+- [ ] **B7 发版（等主人指令）**：dev 已包含去除 OkHttp 20s ping、Paired 与新 code 共存态、
+  框架 AutoAwesome 图标、`request_slow` 诊断（`f267909`，Test `46272231547` 绿）；
+  按指令暂不发版，B6 仍是线上包。
+- [ ] **Portal CLI 文案部署（等主人指令）**：`9bb7975` 修正 probe 文案和 timeout hint；
+  `pnpm check` 187 项通过；尚未 `service-install`。
+- [ ] **真机链路验收（Owner-led）**：安装 B6 或后续 B7 后新建设备与 Relay API Key、
+  创建 Link、`vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、
+  App/Relay 重启、离线/Doze 503、自动重连和 `status --probe` 退出码；已知文件 sha256 一致。
+- [ ] **稳定网络大包复测**：B7 后在手机静止、Wi-Fi/满格蜂窝下，保持 App 后台复测
   64 KB `read`、500 KB+ `get` 和 3 并发；若仍超时再查中继/后台传输与心跳阻塞。
 - [ ] **Egress 与真机 Keystore**：VPN on/off、per-app include、规则切换时 `VpnService.protect` 与 DNS 生效；进程死亡/重启后 Share secret 与 Relay API Key 仍可解密；密钥不进日志、通知或导出。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
@@ -88,10 +93,10 @@
   B6 内容：配对完成态、MIME、随机名字去重、Sparkles 图标、诊断字段与请求路径；
   Portal CLI 修复非交互 Node、`read --offset`、probe 退出码/短超时、错误提示和
   `get --force`，Portal `b49d1e3` 已 `service-install`。
-- VFS 下一步（owner-led）：装 B6 做真机链路验收；从
-  `app.data.diagnostics/index.json` 和 `vfs-events.jsonl` 留证，再与 Portal/CLI
-  按需对照。之后做 VFS UI 整体审计、Egress/Keystore 真机、浸泡；
-  `app.data.proxy_groups` 仍待全局 group snapshot。
+- VFS 下一步（owner-led）：B7 已含去除 OkHttp 20s ping 和 Paired 新 code 共存态，
+  但未发版；装 B6/后续 B7 做真机链路验收，从 `app.data.diagnostics/index.json` 和
+  `vfs-events.jsonl` 留证，再与 Portal/CLI 按需对照。之后做 VFS UI 整体审计、
+  Egress/Keystore 真机、浸泡；`app.data.proxy_groups` 仍待全局 group snapshot。
 - Conductor 下一步：AF/AE/AD 真机验收、上游 2026-11 同步、`conductor/` 旧诊断文件清理、
   83 core 不可达取证；详见「现在待办」。
 - 下一版本标签为 `B7`（两位 base-36），算法见 [`docs/versioning.md`](docs/versioning.md)。
