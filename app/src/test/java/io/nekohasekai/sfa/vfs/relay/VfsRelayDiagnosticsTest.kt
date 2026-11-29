@@ -38,20 +38,28 @@ class VfsRelayDiagnosticsTest {
             code = "CODE_INVALID",
             detail = "Authorization: Bearer rak_${"a".repeat(43)} token=abc https://relay.example/relay/v1",
         )
+        VfsRelayDiagnostics.record(
+            "request_error",
+            linkId = "link-1",
+            code = "not_found",
+            path = "/appdata/logs/app.log",
+        )
 
         val file = File(dir, "vfs-events.jsonl")
         val lines = file.readLines()
-        assertEquals(2, lines.size)
+        assertEquals(3, lines.size)
         assertFalse(lines[1].contains("rak_"))
         assertFalse(lines[1].contains("token=abc"))
         assertFalse(lines[1].contains("https://"))
         assertTrue(lines[1].contains("[redacted]"))
         assertTrue(lines[1].contains("[url]"))
         assertTrue(lines[1].contains("\"link_id\":\"link-1\""))
+        assertTrue(lines[2].contains("\"path\":\"/appdata/logs/app.log\""))
         assertEquals("connected", VfsRelayDiagnostics.snapshot()["state"]?.jsonPrimitive?.content)
         val events = VfsRelayDiagnostics.events(10)
-        assertEquals(2, events.size)
+        assertEquals(3, events.size)
         assertEquals("pair_error", events.get(1).jsonObject["event"]?.jsonPrimitive?.content)
+        assertEquals(3, VfsRelayDiagnostics.eventCount())
     }
 
     @Test
@@ -62,6 +70,7 @@ class VfsRelayDiagnosticsTest {
         }
         val events = VfsRelayDiagnostics.events(1000)
         assertEquals(500, events.size)
+        assertEquals(500, VfsRelayDiagnostics.eventCount())
         assertEquals("event_599", events.last().jsonObject["event"]?.jsonPrimitive?.content)
         assertTrue(VfsRelayDiagnostics.eventLogBytes() > 0)
     }

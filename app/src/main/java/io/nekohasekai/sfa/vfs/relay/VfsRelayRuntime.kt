@@ -1309,7 +1309,16 @@ object VfsRelayRuntime {
                                 is io.nekohasekai.sfa.vfs.VfsException -> error.code
                                 else -> RelayInnerError.PROVIDER_ERROR
                             }
-                        dataError(record, code, error.message ?: "provider error")
+                        dataError(
+                            record,
+                            code,
+                            error.message ?: "provider error",
+                            when (inner) {
+                                is RelayInnerRequest.Stat -> inner.path
+                                is RelayInnerRequest.List -> inner.path
+                                is RelayInnerRequest.Read -> inner.path
+                            },
+                        )
                         RelayDispatch(RelayWire.innerError(code, error.message ?: "provider error"), 0, cache = false)
                     }
             sendEncryptedInner(context, record, envelope, response.payload, shareKey, cache = response.cache)
@@ -1478,6 +1487,7 @@ object VfsRelayRuntime {
         record: VfsShareRecord,
         code: String,
         message: String,
+        path: String? = null,
     ) {
         dataErrors.incrementAndGet()
         VfsRelayDiagnostics.record(
@@ -1485,6 +1495,7 @@ object VfsRelayRuntime {
             linkId = record.linkId,
             code = code,
             detail = message,
+            path = path,
         )
     }
 
@@ -2321,6 +2332,7 @@ object VfsRelayRuntime {
                 put("request_errors", dataErrors.get())
                 put("pair_requests", pairRequests.get())
                 put("pair_errors", pairErrors.get())
+                put("event_count", VfsRelayDiagnostics.eventCount())
                 put("event_log_bytes", VfsRelayDiagnostics.eventLogBytes())
                 put("events", VfsRelayDiagnostics.events(100))
             }

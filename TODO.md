@@ -24,8 +24,9 @@
 
 ### VFS
 
-- [ ] **B6 发版（等主人指令）**：dev 已包含配对完成提示、MIME 修正、随机名字去重和
-  Sparkles 图标（`ac6511f`，Test `46261819274` 绿）；按指令暂不发版，B5 仍是线上包。
+- [ ] **B6 发版（等主人指令）**：dev 已包含配对完成提示、MIME 修正、随机名字去重、
+  Sparkles 图标、诊断字段边界与请求路径（`ac6511f` 之上），以及 CLI 的 status/错误提示/
+  `get --force` 修正；按指令暂不发版，B5 仍是线上包。
 - [ ] **Portal CLI 修复部署（等主人指令）**：`3c52361` 修复非交互 Node 查找并增加
   `read --offset`；`pnpm check` 187 项通过；尚未 `service-install`，避免打断当前测试。
 - [ ] **真机链路验收（Owner-led）**：安装 B5 或后续 B6 后新建设备与 Relay API Key、

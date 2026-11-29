@@ -98,12 +98,13 @@ Recommended = activity / logs / telemetry / diagnostics；Everything = 所有 av
 FGS、Link 注册/配对/Stop/Revoke、计数与错误码）和最近事件；
 `app.data.diagnostics/vfs-events.jsonl`（与 `app.files/diagnostics/` 下的同一份
 文件）是同一事件的有界 JSONL（内存 500 条、文件 1000 行 / 256 KiB），仅含 ID、
-状态、错误码和脱敏说明，不含 key、文件路径或文件内容。三个入口可分别取用，
-也可与 Portal/CLI 数据按需对照。
+状态、错误码、截断后的请求路径和脱敏说明，不含 key 或文件内容。
+`vfs.event_count` 是保留的 VFS 事件数，`app_log_entries` 是 AppLog 条数，两者
+不是同一指标。三个入口可分别取用，也可与 Portal/CLI 数据按需对照。
 
 ## 7. 错误与验收
 
-**用户可见错误**：`NOT_PAIRED`、`CODE_INVALID`、`CODE_EXPIRED`、`CODE_CONSUMED`、`LINK_PAUSED`、`PROVIDER_OFFLINE`、`PAIR_WARMING`、`LINK_UNKNOWN`、`LINK_REVOKED`、`RELAY_UNREACHABLE`、`RATE_LIMITED`、`TOO_LARGE`、`PERMISSION_LOST`、`PROTOCOL_ERROR`。每个都要给下一步动作；未配对/暂停/撤销不得只报技术错误。
+**用户可见错误**：`NOT_PAIRED`、`CODE_INVALID`、`CODE_EXPIRED`、`CODE_CONSUMED`、`LINK_PAUSED`、`PROVIDER_OFFLINE`、`PAIR_WARMING`、`LINK_UNKNOWN`、`LINK_REVOKED`、`RELAY_UNREACHABLE`、`RATE_LIMITED`、`TOO_LARGE`、`PERMISSION_LOST`、`PATH_NOT_FOUND`、`INVALID_PATH`、`NOT_SUPPORTED`、`BAD_REQUEST`、`PROTOCOL_ERROR`。每个都要给下一步动作；未配对/暂停/撤销不得只报技术错误。
 
 **验收（必须全过）**：
 

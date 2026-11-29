@@ -14,7 +14,8 @@ import java.util.ArrayDeque
 /**
  * Bounded VFS lifecycle trace. It records connection, registration, pairing,
  * stop/revoke and request errors so a VFS-only delivery can be used for
- * robustness checks. Events never contain keys, file paths or payloads.
+ * robustness checks. Events never contain keys or payloads; request errors may
+ * include a bounded request path.
  *
  * The JSONL file lives under `filesDir/diagnostics`, which makes it readable
  * through `app.files`. The in-memory ring and the file are both bounded; the
@@ -78,6 +79,8 @@ object VfsRelayDiagnostics {
             }
         }
 
+    fun eventCount(): Int = synchronized(lock) { events.size }
+
     fun eventLogBytes(): Long = synchronized(lock) { file?.length() ?: 0L }
 
     fun record(
@@ -85,6 +88,7 @@ object VfsRelayDiagnostics {
         linkId: String? = null,
         code: String? = null,
         detail: String? = null,
+        path: String? = null,
     ) {
         val entry =
             DiagnosticEvent(
@@ -93,6 +97,7 @@ object VfsRelayDiagnostics {
                 linkId = cleanToken(linkId, 64),
                 code = cleanToken(code, 96),
                 detail = sanitizeDetail(detail),
+                path = cleanToken(path, 512),
             )
         synchronized(lock) {
             events.addLast(entry)
@@ -103,7 +108,7 @@ object VfsRelayDiagnostics {
 
     /**
      * Keeps diagnostic details shareable: no bearer values, Relay API keys or
-     * URLs. Callers still must not pass file paths or payloads.
+     * URLs. Callers pass only bounded request paths, never content or keys.
      */
     internal fun sanitizeDetail(raw: String?): String? {
         if (raw.isNullOrBlank()) return null
@@ -201,6 +206,7 @@ object VfsRelayDiagnostics {
         @SerialName("link_id") val linkId: String? = null,
         val code: String? = null,
         val detail: String? = null,
+        val path: String? = null,
     ) {
         fun toJson(): JsonObject =
             buildJsonObject {
@@ -209,6 +215,7 @@ object VfsRelayDiagnostics {
                 linkId?.let { put("link_id", it) }
                 code?.let { put("code", it) }
                 detail?.let { put("detail", it) }
+                path?.let { put("path", it) }
             }
     }
 }

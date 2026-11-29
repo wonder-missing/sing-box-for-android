@@ -45,7 +45,7 @@ object AndroidRelaySources {
                     put("app_version", BuildConfig.VERSION_NAME)
                     put("device_prefix", deviceId.take(8))
                     put("profile_rev", runCatching { ProfileRevision.current(app) }.getOrNull() ?: "")
-                    put("event_count", AppLog.entries().size)
+                    put("app_log_entries", AppLog.entries().size)
                     put("activity_bytes", activityFile.length())
                     put("telemetry_bytes", telemetryDir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L)
                     put("log_bytes", logFile.length())
