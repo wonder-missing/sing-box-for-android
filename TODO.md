@@ -5,7 +5,7 @@
 
 ## 现在待办
 
-> Conductor 审查/评估：[`docs/conductor-review-2026-11-13.md`](docs/conductor-review-2026-11-13.md) / [`docs/conductor-assessment-2026-11-13.md`](docs/conductor-assessment-2026-11-13.md)。旧 VFS 设计已退役；新 Share Key VFS 见 [`docs/vfs-share-key.md`](docs/vfs-share-key.md)（v1 合同，已实现；B3 已发布，真机/浸泡待主人引导）；协议细节/历史见 [`docs/vfs-share-key-reference.md`](docs/vfs-share-key-reference.md)（参考，不作门槛）；P7 见 [`docs/vfs-dry-run.md`](docs/vfs-dry-run.md)；结论见「最近完成」。
+> Conductor 审查/评估：[`docs/conductor-review-2026-11-13.md`](docs/conductor-review-2026-11-13.md) / [`docs/conductor-assessment-2026-11-13.md`](docs/conductor-assessment-2026-11-13.md)。旧 VFS 设计已退役；新 Share Key VFS 见 [`docs/vfs-share-key.md`](docs/vfs-share-key.md)（v1 合同，已实现；B4 已发布，B5 文案/布局修正在 dev，真机/浸泡待主人引导）；协议细节/历史见 [`docs/vfs-share-key-reference.md`](docs/vfs-share-key-reference.md)（参考，不作门槛）；P7 见 [`docs/vfs-dry-run.md`](docs/vfs-dry-run.md)；结论见「最近完成」。
 
 ### P1 稳定性与隐私
 
@@ -22,9 +22,18 @@
   - 修法：`onServiceState` 在 `shouldConnect && !coreConnected` 时仍调用 `connect()`；Conductor 可见时加约 5 秒健康检查或带退避的重连，不要只依赖 service 状态跳变。修完在真机上验证「服务 stop/start 后不做任何操作，core 工具自行恢复」和「离开 Conductor 期间重启，回来后第一次工具调用已恢复」。
   - 2026-11-18 已修（dev）：抽出 `CoreConnectionState`，服务仍 started 但 CommandClient 已断时按 5 秒重试重连；Conductor 可见期间每 5 秒调用一次 `onServiceState`。`CoreConnectionStateTest` 覆盖「流断后重连」「重试间隔」「服务停/启」三个场景。待真机验证。
 
-### P2 数据面与能力
+### VFS
 
-- [ ] **Share Key VFS（VFS Broker 替代）**：v1 合同见 [`docs/vfs-share-key.md`](docs/vfs-share-key.md)；协议细节见 [`docs/vfs-share-key-reference.md`](docs/vfs-share-key-reference.md)（参考，不作门槛）；B4 已发布：Relay 认证改为每设备 Relay API Key；VFS UI 抽屉/状态/Scope/选择与边界文案已改；配对卡片 Copy/Refill 行不折行、倒计时独立展示。`app.data.groups`（UI 名 Proxy groups）已从 v1 可创建 Scope 中隐藏；旧 Link 读取仍返回 available:false，后续需接全局快照再恢复。App 作为 Provider 用 Relay API Key 接入 Relay 并生成 Link；用户建 Link 后把 5 分钟 Pairing Code 粘给 Agent；Consumer 只提供 `vfsc` CLI（不做 MCP）；Portal/Relay 只做盲路由。旧 Conductor VFS、MCP `vfs_link_request`、vfsd、`job_run(vfs=true)` 容器挂载和 `SHARE_KEY_VFS` flag 已移除；AO 的 Activity/Groups 分散导出在真机验收后移除。
+- [ ] **B5 发版**：dev 已有文案清理 `f4e0f45` 与 New Link 下移/视觉规范 `9de9310`，尚未 push 或发版；本地 debug 已渲染，B4 仍是线上包。
+- [ ] **真机链路验收（Owner-led）**：安装 B4/B5 后新建设备与 Relay API Key、创建 Link、`vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、离线/Doze 503 和自动重连；已知文件 sha256 一致。
+- [ ] **Egress 与真机 Keystore**：VPN on/off、per-app include、规则切换时 `VpnService.protect` 与 DNS 生效；进程死亡/重启后 Share secret 与 Relay API Key 仍可解密；密钥不进日志、通知或导出。
+- [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
+- [ ] **`app.data.groups`**：接全局 group snapshot，恢复为可创建 Scope；目前新 Link 隐藏该 scope，旧 Link 读取返回 `available:false`。
+- [ ] **Relay 注册/限速边界**：创建 Link 后注册失败、429、503、Link 已满时的卡片状态与重试；未注册成功前不得显示为已配对。
+- [ ] **VFS UI 整体审计**：手机宽度、大字体、空/错/停止/离线状态；卡片和配对弹卡的可读文本是否都能长按选择；按模块一次过，不逐点返工。
+- [ ] **post-v1 deferred**：Relay API Key 自动轮换/过期、admin socket、跨 Portal pending Revoke、永久 tombstone、完整 close-code、多 Portal 切换、tailnet egress、远程 Consumer、PFS、SAF 目录、`user.selected` 写操作。
+
+### P2 数据面与能力
 
 - [ ] **plan_update 隐藏导致相邻思考卡**：一轮只有 `plan_update` 时，它只更新顶部计划卡、不插入对话流；前后两个模型调用的 reasoning 卡会贴在一起。可选轻量「计划已更新 · x/y」行，或合并同一 turn 内相邻 reasoning；两条路的视觉不同，待拍板。
 - [ ] **Plan 卡完成态与变更历史（AF 候选）**：全部 `done` 后隐藏 Edit；`PlanEvent` 记录模型/用户每次版本、来源和 action，Transcript 增加 `## Plan history`；`[runtime:plan]` 增加 `updated by`。735 用例绿。待真机确认 v3→v4 能在 transcript 看到 user 取消第 5 步，且全部完成时没有编辑入口。
@@ -57,7 +66,6 @@
 - [ ] **`file_grep` 多文件/目录支持（低）**：当前只搜单个文件。需要时让 `path` 支持目录并返回文件 + 行号，不新增 `file_search`；先不动。
 - [ ] **Skill 经验集（暂不实现 skill）**：把 2026-11-18 的出口验证方法留作未来 skill 素材：多域名对照、core 日志里的 sniff/route 命中、强制新连接避免 OkHttp 复用、`pending.log` 是有界待上传队列不能当完整日志、节点绑定用 `probe_via_node`。当前只记录，不实现 skill 支持。
 - [ ] **数据面 Phase D（以后）**：短消息、通知、定时检查、收件箱监听、A → B 中继；仍只走 typed 工具 + 确认。
-- [ ] **VFS 后续（可选）**：P6e 进程被杀后恢复最后一条 Link；按 Portal refs/consumer 生命周期自动停止；后台共享时长设置。后台 provider 与前台服务已在 wonder.90 落地，见 [`docs/vfs-connection-stability.md`](docs/vfs-connection-stability.md)。
 - [ ] **probe 真正并发（阻塞）**：libbox 没有 per-request outbound binding，`probe_many` 仍顺序执行。
 - [ ] **probe 链路复测（等出口健康）**：wonder.34 的 6 连失败是出口节点不健康，不是 Conductor 回归；204 分类待出口健康后复测。
 - [ ] **跨版本旧 tool schema 归一**：wonder.51 已加版本 Notice/`app_updated`/导出 header；旧 tool observation 的 `ok` 等字段仍按旧语义留在 transcript。
