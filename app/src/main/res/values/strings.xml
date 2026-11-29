@@ -165,7 +165,7 @@
     <string name="share_files_status_offline">Offline (another Relay Server)</string>
     <string name="share_files_status_revoked">Revoked</string>
     <string name="share_files_scope_activity">Activity</string>
-    <string name="share_files_scope_groups">Proxy groups</string>
+    <string name="share_files_scope_proxy_groups">Proxy groups</string>
     <string name="share_files_scope_logs">Logs (redacted best-effort)</string>
     <string name="share_files_scope_telemetry">Telemetry (raw)</string>
     <string name="share_files_scope_diagnostics">Diagnostics</string>

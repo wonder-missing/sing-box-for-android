@@ -50,13 +50,14 @@ object AndroidRelaySources {
                     put("telemetry_bytes", telemetryDir.listFiles()?.filter { it.isFile }?.sumOf { it.length() } ?: 0L)
                     put("log_bytes", logFile.length())
                     put("share_count", shareCount)
+                    put("vfs", VfsRelayDiagnostics.snapshot())
                 }.toString()
             }
         val appData =
             AppDataVirtualDirectorySource(
                 filesDir = app.filesDir,
                 diagnosticsJson = diagnostics,
-                groupsJson = {
+                proxyGroupsJson = {
                     buildJsonObject {
                         put("generated_at", System.currentTimeMillis())
                         put("available", false)

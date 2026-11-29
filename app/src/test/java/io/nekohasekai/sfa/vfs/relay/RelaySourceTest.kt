@@ -41,6 +41,11 @@ class RelaySourceTest {
         File(filesDir, "activity/events.jsonl").writeText("{\"a\":1}\n", Charsets.UTF_8)
         File(filesDir, "telemetry").mkdirs()
         File(filesDir, "telemetry/events.log").writeText("raw", Charsets.UTF_8)
+        File(filesDir, "diagnostics").mkdirs()
+        File(filesDir, "diagnostics/vfs-events.jsonl").writeText(
+            "{\"event\":\"runtime_ready\"}\n",
+            Charsets.UTF_8,
+        )
         File(filesDir, "logs").mkdirs()
         File(filesDir, "logs/app.log").writeText(
             "2026-01-01 INFO Authorization: Bearer supersecret\n" +
@@ -61,7 +66,7 @@ class RelaySourceTest {
             AppDataVirtualDirectorySource(
                 filesDir = filesDir,
                 diagnosticsJson = { "{\"generated_at\":1,\"app_version\":\"test\"}" },
-                groupsJson = { "{\"available\":false,\"groups\":[]}" },
+                proxyGroupsJson = { "{\"available\":false,\"groups\":[]}" },
             )
         selected =
             UserSelectedVirtualDirectorySource(
@@ -176,8 +181,11 @@ class RelaySourceTest {
             assertEquals(listOf("/appfiles/b.txt", "/appfiles/c.txt"), second.entries.map { it.path })
             assertNotNull(second.nextCursor)
             val third = files.list("/appfiles", second.nextCursor, 2)
-            assertEquals(listOf("/appfiles/logs", "/appfiles/telemetry"), third.entries.map { it.path })
-            assertNull(third.nextCursor)
+            assertEquals(listOf("/appfiles/diagnostics", "/appfiles/logs"), third.entries.map { it.path })
+            assertNotNull(third.nextCursor)
+            val fourth = files.list("/appfiles", third.nextCursor, 2)
+            assertEquals(listOf("/appfiles/telemetry"), fourth.entries.map { it.path })
+            assertNull(fourth.nextCursor)
 
             expectCode(RelayInnerError.CURSOR_INVALID) {
                 files.list("/appfiles", first.nextCursor!!.dropLast(1) + "A", 2)
@@ -216,8 +224,28 @@ class RelaySourceTest {
             assertTrue(text.contains("ERROR"))
             val diagnostics = source.read("/appdata/diagnostics/index.json", 0, 4096, null)
             assertTrue(String(diagnostics.data, Charsets.UTF_8).contains("app_version"))
+            val eventLog = source.read("/appdata/diagnostics/vfs-events.jsonl", 0, 4096, null)
+            assertTrue(String(eventLog.data, Charsets.UTF_8).contains("runtime_ready"))
+            val diagnosticsEntries = source.list("/appdata/diagnostics", null, 100).entries.map { it.name }
+            assertTrue("index.json" in diagnosticsEntries)
+            assertTrue("vfs-events.jsonl" in diagnosticsEntries)
             expectCode(RelayInnerError.NOT_FOUND) {
                 source.read("/appdata/diagnostics/other.json", 0, 1, null)
+            }
+        }
+
+    @Test
+    fun appDataProxyGroupsUseTheClearPathAndRetireTheOldName() =
+        runBlocking {
+            val source = source(setOf(RelayScope.APP_DATA_PROXY_GROUPS))
+            val entry = source.stat("/appdata/proxy-groups/current.json")
+            assertEquals("current.json", entry.name)
+            val read = source.read("/appdata/proxy-groups/current.json", 0, 4096, null)
+            assertTrue(String(read.data, Charsets.UTF_8).contains("\"available\":false"))
+            val listed = source.list("/appdata", null, 100).entries.map { it.path }
+            assertTrue("/appdata/proxy-groups" in listed)
+            expectCode(RelayInnerError.NOT_FOUND) {
+                source.stat("/appdata/groups/current.json")
             }
         }
 

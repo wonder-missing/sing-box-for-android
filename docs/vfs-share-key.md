@@ -87,7 +87,19 @@
 | `user.selected` | SAF 多选文件，read-only，不进 `all` | picker |
 | `all` | 所有固定 scope 的并集，**不含 `user.selected`**，硬排除物理 `vfs/` 与 `conductor/` | red 并集 |
 
-Recommended = activity / logs / telemetry / diagnostics；Everything = 所有 available 固定 scope；Customize = 任意 available 固定 scope + 可选 `user.selected`。`app.data.groups`（UI 名 Proxy groups）数据源未接入，v1 不作为可选项；旧 Share 仍可解析，读取返回 `available:false`。Share 创建时展开 concrete scope，之后新增 scope 不自动进入旧 Share。
+Recommended = activity / logs / telemetry / diagnostics；Everything = 所有 available
+固定 scope；Customize = 任意 available 固定 scope + 可选 `user.selected`。
+`app.data.proxy_groups`（UI 名 Proxy groups，root `/appdata/proxy-groups`）
+数据源未接入，v1 不作为可选项，读取返回 `available:false`；旧名
+`app.data.groups` 不保留别名。Share 创建时展开 concrete scope，之后新增 scope
+不自动进入旧 Share。
+
+诊断：`app.data.diagnostics/index.json` 内含 `vfs` 快照（连接状态、backoff、
+FGS、Link 注册/配对/Stop/Revoke、计数与错误码）和最近事件；
+`app.data.diagnostics/vfs-events.jsonl`（与 `app.files/diagnostics/` 下的同一份
+文件）是同一事件的有界 JSONL（内存 500 条、文件 1000 行 / 256 KiB），仅含 ID、
+状态、错误码和脱敏说明，不含 key、文件路径或文件内容。三个入口可分别取用，
+也可与 Portal/CLI 数据按需对照。
 
 ## 7. 错误与验收
 

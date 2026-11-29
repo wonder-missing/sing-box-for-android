@@ -24,14 +24,22 @@
 
 ### VFS
 
-- [ ] **B5 发版**：dev 已有文案清理 `f4e0f45` 与 New Link 下移/视觉规范 `9de9310`，尚未 push 或发版；本地 debug 已渲染，B4 仍是线上包。
+- [ ] **B5 发版**：dev 已有文案清理、New Link 下移、Scope 重命名和 VFS 自诊断，尚未 push
+  或发版；本地 debug 已渲染，B4 仍是线上包。
 - [ ] **真机链路验收（Owner-led）**：安装 B4/B5 后新建设备与 Relay API Key、创建 Link、`vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、离线/Doze 503 和自动重连；已知文件 sha256 一致。
 - [ ] **Egress 与真机 Keystore**：VPN on/off、per-app include、规则切换时 `VpnService.protect` 与 DNS 生效；进程死亡/重启后 Share secret 与 Relay API Key 仍可解密；密钥不进日志、通知或导出。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
-- [ ] **`app.data.groups`**：接全局 group snapshot，恢复为可创建 Scope；目前新 Link 隐藏该 scope，旧 Link 读取返回 `available:false`。
+- [ ] **`app.data.proxy_groups`**：接全局 group snapshot，恢复为可创建 Scope；root 为
+  `/appdata/proxy-groups`；目前新 Link 隐藏该 scope，读取返回 `available:false`，
+  旧名 `app.data.groups` 不保留别名。
 - [ ] **Relay 注册/限速边界**：创建 Link 后注册失败、429、503、Link 已满时的卡片状态与重试；未注册成功前不得显示为已配对。
 - [ ] **VFS UI 整体审计**：手机宽度、大字体、空/错/停止/离线状态；卡片和配对弹卡的可读文本是否都能长按选择；按模块一次过，不逐点返工。
-- [ ] **VFS 自诊断包**：把 VFS runtime 的状态与事件写入 `appdata/diagnostics`（或 `appfiles/diagnostics/`）：连接/重连、FGS、Link 注册/配对/Stop/Revoke、错误码、限速/重试；只放 ID 前缀和错误码，不放 key、路径或内容。目标是仅靠 VFS 交付就能做健壮性验收。
+- [x] **VFS 自诊断包（dev，待随 B5 发版）**：`app.data.diagnostics/index.json` 的
+  `vfs` 快照覆盖连接/重连、FGS、Link 注册/配对/Stop/Revoke、计数与错误码；
+  `app.data.diagnostics/vfs-events.jsonl`（与 `app.files/diagnostics/` 同一份文件）
+  保留有界事件（内存 500 条、文件 1000 行 / 256 KiB）。事件只放 ID、状态、错误码和
+  脱敏说明，不放 key、路径或内容。JVM `VfsRelayDiagnosticsTest`、`RelaySourceTest`
+  已覆盖。
 - [ ] **post-v1 deferred**：Relay API Key 自动轮换/过期、admin socket、跨 Portal pending Revoke、永久 tombstone、完整 close-code、多 Portal 切换、tailnet egress、远程 Consumer、PFS、SAF 目录、`user.selected` 写操作。
 
 ### P2 数据面与能力

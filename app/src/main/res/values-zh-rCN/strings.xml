@@ -1036,7 +1036,7 @@
     <string name="share_files_status_offline">离线（属于另一个 Relay Server）</string>
     <string name="share_files_status_revoked">已撤销</string>
     <string name="share_files_scope_activity">活动</string>
-    <string name="share_files_scope_groups">代理组</string>
+    <string name="share_files_scope_proxy_groups">代理组</string>
     <string name="share_files_scope_logs">日志（best-effort 脱敏）</string>
     <string name="share_files_scope_telemetry">遥测（原始）</string>
     <string name="share_files_scope_diagnostics">诊断</string>

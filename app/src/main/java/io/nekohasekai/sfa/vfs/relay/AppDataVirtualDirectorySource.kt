@@ -9,15 +9,15 @@ import java.io.RandomAccessFile
 import java.security.MessageDigest
 
 /**
- * The `appdata/` tree: activity, groups, logs, telemetry and diagnostics.
- * Raw files are read directly; logs are a best-effort redacted tail; groups and
- * diagnostics are generated JSON (v1 group state is not wired to the core yet
- * and reports `available:false`).
+ * The `appdata/` tree: activity, proxy groups, logs, telemetry and diagnostics.
+ * Raw files are read directly; logs are a best-effort redacted tail; proxy
+ * groups and diagnostics are generated JSON (v1 group state is not wired to
+ * the core yet and reports `available:false`).
  */
 class AppDataVirtualDirectorySource(
     filesDir: File,
     private val diagnosticsJson: suspend () -> String,
-    private val groupsJson: suspend () -> String,
+    private val proxyGroupsJson: suspend () -> String,
     private val now: () -> Long = System::currentTimeMillis,
 ) : VirtualDirectorySource {
     private val base = filesDir.canonicalFile
@@ -27,11 +27,16 @@ class AppDataVirtualDirectorySource(
         if (segments.isEmpty()) return directory("appdata", "appdata")
         return when (segments.first()) {
             "activity" -> activityStat(segments)
-            "groups" -> generatedStat(segments, GROUPS_NAME, "appdata/groups/$GROUPS_NAME", groupsJson())
+            "proxy-groups" ->
+                generatedStat(
+                    segments,
+                    PROXY_GROUPS_NAME,
+                    "appdata/proxy-groups/$PROXY_GROUPS_NAME",
+                    proxyGroupsJson(),
+                )
             "logs" -> generatedStat(segments, LOGS_NAME, "appdata/logs/$LOGS_NAME", redactedLogs())
             "telemetry" -> telemetryStat(segments)
-            "diagnostics" ->
-                generatedStat(segments, DIAGNOSTICS_NAME, "appdata/diagnostics/$DIAGNOSTICS_NAME", diagnosticsJson())
+            "diagnostics" -> diagnosticsStat(segments)
             else -> throw notFound()
         }
     }
@@ -41,7 +46,7 @@ class AppDataVirtualDirectorySource(
         if (segments.isEmpty()) {
             return listOf(
                 directory("appdata/activity", "activity"),
-                directory("appdata/groups", "groups"),
+                directory("appdata/proxy-groups", "proxy-groups"),
                 directory("appdata/logs", "logs"),
                 directory("appdata/telemetry", "telemetry"),
                 directory("appdata/diagnostics", "diagnostics"),
@@ -53,9 +58,9 @@ class AppDataVirtualDirectorySource(
                 activityFile()?.let { file -> listOf(fileEntry("appdata/activity/$ACTIVITY_NAME", file)) }.orEmpty()
             }
 
-            "groups" -> {
+            "proxy-groups" -> {
                 if (segments.size != 1) throw notSupported()
-                listOf(generatedEntry("appdata/groups/$GROUPS_NAME", groupsJson()))
+                listOf(generatedEntry("appdata/proxy-groups/$PROXY_GROUPS_NAME", proxyGroupsJson()))
             }
 
             "logs" -> {
@@ -65,10 +70,7 @@ class AppDataVirtualDirectorySource(
 
             "telemetry" -> telemetryList(segments)
 
-            "diagnostics" -> {
-                if (segments.size != 1) throw notSupported()
-                listOf(generatedEntry("appdata/diagnostics/$DIAGNOSTICS_NAME", diagnosticsJson()))
-            }
+            "diagnostics" -> diagnosticsList(segments)
 
             else -> throw notFound()
         }
@@ -89,9 +91,9 @@ class AppDataVirtualDirectorySource(
                 readFile(file, offset, length)
             }
 
-            "groups" -> {
-                if (segments.size != 2 || segments[1] != GROUPS_NAME) throw notFound()
-                readBytes(groupsJson().toByteArray(Charsets.UTF_8), offset, length)
+            "proxy-groups" -> {
+                if (segments.size != 2 || segments[1] != PROXY_GROUPS_NAME) throw notFound()
+                readBytes(proxyGroupsJson().toByteArray(Charsets.UTF_8), offset, length)
             }
 
             "logs" -> {
@@ -105,10 +107,7 @@ class AppDataVirtualDirectorySource(
                 readFile(file, offset, length)
             }
 
-            "diagnostics" -> {
-                if (segments.size != 2 || segments[1] != DIAGNOSTICS_NAME) throw notFound()
-                readBytes(diagnosticsJson().toByteArray(Charsets.UTF_8), offset, length)
-            }
+            "diagnostics" -> diagnosticsRead(segments, offset, length)
 
             else -> throw notFound()
         }
@@ -137,6 +136,54 @@ class AppDataVirtualDirectorySource(
             .filter { it.isFile }
             .sortedBy { it.name }
             .map { fileEntry("appdata/telemetry/${it.name}", it) }
+    }
+
+    private suspend fun diagnosticsStat(segments: List<String>): VfsEntry {
+        if (segments.size == 1) return directory("appdata/diagnostics", "diagnostics")
+        if (segments.size != 2) throw notFound()
+        return when (segments[1]) {
+            DIAGNOSTICS_NAME ->
+                generatedEntry("appdata/diagnostics/$DIAGNOSTICS_NAME", diagnosticsJson())
+            VfsRelayDiagnostics.EVENT_FILE_NAME -> {
+                val file = diagnosticsEventFile() ?: throw notFound()
+                fileEntry("appdata/diagnostics/${VfsRelayDiagnostics.EVENT_FILE_NAME}", file)
+            }
+            else -> throw notFound()
+        }
+    }
+
+    private suspend fun diagnosticsList(segments: List<String>): List<VfsEntry> {
+        if (segments.size != 1) throw notSupported()
+        val entries =
+            mutableListOf(
+                generatedEntry("appdata/diagnostics/$DIAGNOSTICS_NAME", diagnosticsJson()),
+            )
+        diagnosticsEventFile()?.let { file ->
+            entries += fileEntry("appdata/diagnostics/${VfsRelayDiagnostics.EVENT_FILE_NAME}", file)
+        }
+        return entries
+    }
+
+    private suspend fun diagnosticsRead(
+        segments: List<String>,
+        offset: Long,
+        length: Int,
+    ): VfsRead {
+        if (segments.size != 2) throw notFound()
+        return when (segments[1]) {
+            DIAGNOSTICS_NAME ->
+                readBytes(diagnosticsJson().toByteArray(Charsets.UTF_8), offset, length)
+            VfsRelayDiagnostics.EVENT_FILE_NAME -> {
+                val file = diagnosticsEventFile() ?: throw notFound()
+                readFile(file, offset, length)
+            }
+            else -> throw notFound()
+        }
+    }
+
+    private fun diagnosticsEventFile(): File? {
+        val file = File(base, "diagnostics/${VfsRelayDiagnostics.EVENT_FILE_NAME}")
+        return file.takeIf { it.isFile }
     }
 
     private fun generatedStat(
@@ -290,7 +337,7 @@ class AppDataVirtualDirectorySource(
 
     companion object {
         private const val ACTIVITY_NAME = "events.jsonl"
-        private const val GROUPS_NAME = "current.json"
+        private const val PROXY_GROUPS_NAME = "current.json"
         private const val LOGS_NAME = "app.log"
         private const val DIAGNOSTICS_NAME = "index.json"
         private const val MAX_LOG_BYTES = 256 * 1024

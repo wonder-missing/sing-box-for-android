@@ -8,7 +8,7 @@ enum class RelayScope(
     val available: Boolean = true,
 ) {
     APP_DATA_ACTIVITY("app.data.activity", "/appdata/activity", RelayWarning.AMBER),
-    APP_DATA_GROUPS("app.data.groups", "/appdata/groups", RelayWarning.AMBER, available = false),
+    APP_DATA_PROXY_GROUPS("app.data.proxy_groups", "/appdata/proxy-groups", RelayWarning.AMBER, available = false),
     APP_DATA_LOGS("app.data.logs", "/appdata/logs", RelayWarning.AMBER),
     APP_DATA_TELEMETRY("app.data.telemetry", "/appdata/telemetry", RelayWarning.AMBER),
     APP_DATA_DIAGNOSTICS("app.data.diagnostics", "/appdata/diagnostics", RelayWarning.AMBER),

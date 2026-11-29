@@ -64,6 +64,7 @@ class RelayServerNoMcpTest {
             "src/main/java/io/nekohasekai/sfa/vfs/relay/AndroidRelaySources.kt",
             "src/main/java/io/nekohasekai/sfa/vfs/relay/AppDataVirtualDirectorySource.kt",
             "src/main/java/io/nekohasekai/sfa/vfs/relay/RelaySource.kt",
+            "src/main/java/io/nekohasekai/sfa/vfs/relay/VfsRelayDiagnostics.kt",
             "src/main/java/io/nekohasekai/sfa/vfs/relay/VfsRelayRuntime.kt",
         )) {
             val text = source(path)

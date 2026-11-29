@@ -318,7 +318,7 @@ class RelayAbsoluteSource(
         val scope =
             when (segments[1]) {
                 "activity" -> RelayScope.APP_DATA_ACTIVITY
-                "groups" -> RelayScope.APP_DATA_GROUPS
+                "proxy-groups" -> RelayScope.APP_DATA_PROXY_GROUPS
                 "logs" -> RelayScope.APP_DATA_LOGS
                 "telemetry" -> RelayScope.APP_DATA_TELEMETRY
                 "diagnostics" -> RelayScope.APP_DATA_DIAGNOSTICS

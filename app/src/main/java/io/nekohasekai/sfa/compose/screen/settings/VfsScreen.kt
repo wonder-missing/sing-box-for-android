@@ -946,7 +946,7 @@ private fun scopeLabel(wire: String): String =
     stringResource(
         when (wire) {
             "app.data.activity" -> R.string.share_files_scope_activity
-            "app.data.groups" -> R.string.share_files_scope_groups
+            "app.data.proxy_groups" -> R.string.share_files_scope_proxy_groups
             "app.data.logs" -> R.string.share_files_scope_logs
             "app.data.telemetry" -> R.string.share_files_scope_telemetry
             "app.data.diagnostics" -> R.string.share_files_scope_diagnostics
