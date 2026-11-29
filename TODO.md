@@ -5,14 +5,14 @@
 
 ## 现在待办
 
-> Conductor 审查/评估：[`docs/conductor-review-2026-11-13.md`](docs/conductor-review-2026-11-13.md) / [`docs/conductor-assessment-2026-11-13.md`](docs/conductor-assessment-2026-11-13.md)。旧 VFS 设计已退役；新 Share Key VFS 见 [`docs/vfs-share-key.md`](docs/vfs-share-key.md)（v1 合同，已实现；B4 已发布，B5 文案/布局修正在 dev，真机/浸泡待主人引导）；协议细节/历史见 [`docs/vfs-share-key-reference.md`](docs/vfs-share-key-reference.md)（参考，不作门槛）；P7 见 [`docs/vfs-dry-run.md`](docs/vfs-dry-run.md)；结论见「最近完成」。
+> Conductor 审查/评估：[`docs/conductor-review-2026-11-13.md`](docs/conductor-review-2026-11-13.md) / [`docs/conductor-assessment-2026-11-13.md`](docs/conductor-assessment-2026-11-13.md)。旧 VFS 设计已退役；新 Share Key VFS 见 [`docs/vfs-share-key.md`](docs/vfs-share-key.md)（v1 合同，已实现；B5 已发布，真机/浸泡待主人引导）；协议细节/历史见 [`docs/vfs-share-key-reference.md`](docs/vfs-share-key-reference.md)（参考，不作门槛）；P7 见 [`docs/vfs-dry-run.md`](docs/vfs-dry-run.md)；结论见「最近完成」。
 
 ### P1 稳定性与隐私
 
 - [ ] **长时间无网→复网 fake-IP 失配（AN 已加可见性）**：故障机长时间无网后复网，组健康绿色但目标 App 连接失败，核心日志 `missing fakeip record`；重启服务恢复。AN 已把 5 分钟桶的 `dns_cache_miss` 写入事件点阵图/遥测，并提供一键重启。待受控复现确定是 cache 未落盘、映射被清还是缺映射未快速失败，再决定改 App cache/core；不盲目 flush/自动重启。
 
 - [ ] **Trace 可观测性真机验收（AD 已发）**：live trace 改为存合并后的 `chat.completion`（不再存 SSE 原文），响应按 reasoning → content → tool args 的顺序裁剪，长请求另存最后 8k `requestTail`；每个 turn 结束写 `filesDir/conductor/trace-turns/trace-turn-*.json` 完整快照，保留最近 3 份、约 12MB，`appfiles` scope 可读。JVM 712 用例绿。装 AD 后确认：`appfiles/conductor/trace-turns/` 能拉到完整 turn，最终回答和 tool calls 未丢；`diagnostics_export kind=trace` 的 `totalRequests`/`droppedRequests` 与实际一致；`/clear` 不留下旧快照。
-- [ ] **确认卡降噪真机验收（AE 候选）**：新增 preflight（死动作不弹卡）、Strict/Workspace/Test 会话档、按 scope 的 Run all、session 新建文件跟踪和未跟踪覆盖/删除弹卡。目标：同样做 AC 走查，选 Test 档并在第一张 `job_run` 卡点 Run all，只看到 3 张卡（`job_run`、`artifacts` 目录删除、`telemetry_upload`）。JVM 731 用例绿；未发版，待真机确认卡片数量和顶部 Test 标识。
+- [ ] **确认卡降噪真机验收（AE 已发）**：新增 preflight（死动作不弹卡）、Strict/Workspace/Test 会话档、按 scope 的 Run all、session 新建文件跟踪和未跟踪覆盖/删除弹卡。目标：同样做 AC 走查，选 Test 档并在第一张 `job_run` 卡点 Run all，只看到 3 张卡（`job_run`、`artifacts` 目录删除、`telemetry_upload`）。JVM 731 用例绿；待真机确认卡片数量和顶部 Test 标识。
 - [ ] **上游 2026-11 同步验收**：已一次性合入 `a9e2732`（light theme）、`47aa128`（tonal 容器）、`009bc52`（本地网络权限时机）、`7c0b392`（VPN 文案 typo）、`4c1f0e0` / `c5426af` / `e82e4de`（字符串与翻译）；本地 735 用例和 e2e 已过。待真机 Android 17 确认启动即请求 `ACCESS_LOCAL_NETWORK`，以及 light theme 下 Groups/Settings 可读。
 - [ ] **`conductor/` 旧诊断文件进入新会话**：新会话的 `file_list` 能看到 `vfs-failure-handoff.md`、`session-trace-w84.md`、`session-transcript-w84.md`、`w84-transcript.md` 和 `w82-*`；模型因此直接知道了 84 的事。先定保留/归档规则，或在新会话开始前把这些一次性文件移出工作目录。
 - [ ] **Conductor 进程死亡恢复（剩余）**：进程级 ViewModel 和恢复时的 interrupted 工具卡已落地；进程死亡仍会丢进行中 turn 的 tool 卡片和未完成 assistant。下一步把运行中的 turn 快照持久化，重启后恢复成一条明确的 interrupted turn，不重跑工具。
@@ -24,9 +24,7 @@
 
 ### VFS
 
-- [ ] **B5 发版**：dev 已包含文案清理、New Link 下移、Scope 重命名和 VFS 自诊断
-  （`9d6eeb1`，Test `46251884850` 绿），尚未发版；B4 仍是线上包。
-- [ ] **真机链路验收（Owner-led）**：安装 B4/B5 后新建设备与 Relay API Key、创建 Link、`vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、离线/Doze 503 和自动重连；已知文件 sha256 一致。
+- [ ] **真机链路验收（Owner-led）**：安装 B5 后新建设备与 Relay API Key、创建 Link、`vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、离线/Doze 503 和自动重连；已知文件 sha256 一致。
 - [ ] **Egress 与真机 Keystore**：VPN on/off、per-app include、规则切换时 `VpnService.protect` 与 DNS 生效；进程死亡/重启后 Share secret 与 Relay API Key 仍可解密；密钥不进日志、通知或导出。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
 - [ ] **`app.data.proxy_groups`**：接全局 group snapshot，恢复为可创建 Scope；root 为
@@ -34,18 +32,12 @@
   旧名 `app.data.groups` 不保留别名。
 - [ ] **Relay 注册/限速边界**：创建 Link 后注册失败、429、503、Link 已满时的卡片状态与重试；未注册成功前不得显示为已配对。
 - [ ] **VFS UI 整体审计**：手机宽度、大字体、空/错/停止/离线状态；卡片和配对弹卡的可读文本是否都能长按选择；按模块一次过，不逐点返工。
-- [x] **VFS 自诊断包（dev，待随 B5 发版）**：`app.data.diagnostics/index.json` 的
-  `vfs` 快照覆盖连接/重连、FGS、Link 注册/配对/Stop/Revoke、计数与错误码；
-  `app.data.diagnostics/vfs-events.jsonl`（与 `app.files/diagnostics/` 同一份文件）
-  保留有界事件（内存 500 条、文件 1000 行 / 256 KiB）。事件只放 ID、状态、错误码和
-  脱敏说明，不放 key、路径或内容。JVM `VfsRelayDiagnosticsTest`、`RelaySourceTest`
-  已覆盖。
 - [ ] **post-v1 deferred**：Relay API Key 自动轮换/过期、admin socket、跨 Portal pending Revoke、永久 tombstone、完整 close-code、多 Portal 切换、tailnet egress、远程 Consumer、PFS、SAF 目录、`user.selected` 写操作。
 
 ### P2 数据面与能力
 
 - [ ] **plan_update 隐藏导致相邻思考卡**：一轮只有 `plan_update` 时，它只更新顶部计划卡、不插入对话流；前后两个模型调用的 reasoning 卡会贴在一起。可选轻量「计划已更新 · x/y」行，或合并同一 turn 内相邻 reasoning；两条路的视觉不同，待拍板。
-- [ ] **Plan 卡完成态与变更历史（AF 候选）**：全部 `done` 后隐藏 Edit；`PlanEvent` 记录模型/用户每次版本、来源和 action，Transcript 增加 `## Plan history`；`[runtime:plan]` 增加 `updated by`。735 用例绿。待真机确认 v3→v4 能在 transcript 看到 user 取消第 5 步，且全部完成时没有编辑入口。
+- [ ] **Plan 卡完成态与变更历史（AF 已发）**：全部 `done` 后隐藏 Edit；`PlanEvent` 记录模型/用户每次版本、来源和 action，Transcript 增加 `## Plan history`；`[runtime:plan]` 增加 `updated by`。735 用例绿。待真机确认 v3→v4 能在 transcript 看到 user 取消第 5 步，且全部完成时没有编辑入口。
 - [ ] **plan note / blocked / 备注命名统一**：`plan_update` schema 把 note 定义成 “current blocker or dead end”，recitation 渲染成 `blocked:`，计划卡 UI 却叫「备注」；模型会把同一字段当成三个概念。先定它是 blocker 还是自由备注，再统一三处文案。
 - [ ] **file_delete 目录递归确认**：`file_delete` 对目录是递归删除，确认卡只写 “deletes an item”，没有说明递归和子项数；结果也没有 `deletedFiles` 计数。补确认文案和结果字段前先定产品口径。
 - [ ] **Conductor 短时后台后的 prompt cache**：90 trace 显示离开约 8m48s 和 6m32s 后，首轮 cache hit 从约 95% 掉到 23–24%（hit 2304 / miss 7269、7585），延迟升到 6.8s / 3.7s。缓存 TTL 是分钟级，不是 w88 报告推测的“>1h”。评估是否需要在回到前台时提示，或压缩上下文降低首轮成本。
@@ -86,27 +78,42 @@
 
 ## 下个会话接手
 
-- 当前已发布 `wonder.AO`（tag `v1.15.0-alpha.13-wonder.AO`，commit `fa3f848`）。本地测试绿（`./scripts/local-test.sh --offline`；新增 ExportJsonTest 2 项；Activity 导出分享面板在模拟器实核；`e2e-emulator.sh --no-build` 通过）。Test CI `45428806514`、Release `45429596077`、notify `45431589593` 均成功；arm64 APK `SFA-1.15.0-alpha.13-wonder.AO-arm64-v8a.apk`（35,192,270 bytes，sha256 `c6fae5bbad63e42e45462308d62f0a753a7c589c406d9a43e4397579d3fec1fe`）。AO 在 Activity 和 Groups 顶栏加 JSON 导出：Activity 导出最近 48h 事件，Groups 导出全组节点 delay/available/selected 和 app/device/profile 元数据；这是过渡方案，AP 的 Share Key VFS 会收成一个入口并移除分散按钮。AN 是联合可观测性版本：活动页 `dns_cache_miss`（SERVICE 轨道、5 分钟桶、计数、问题轴、一键重启）、遥测 `conn_minute.chain` / `profile_rev` / 每 15 分钟 `group_snapshot`；CFG `b4ea6f3` 已上线按设备报告、按组真实下行、`clientlog compare`，152 项测试/selfcheck 通过，未改订阅组构成。AM 移除节点级 URLTest 标记；AL 修正活动页语义；AK 完成事件点阵图分诊版；AJ/AI/AH/AG 的历史见「最近完成」。下一次是 `AP`（两位 base-36，`AO` 后是 `AP`），算法见 [`docs/versioning.md`](docs/versioning.md)。旧 99 包无法发现 A0–AO，需手动安装一次；A0 起可发现后续版本。
-- AO/AN 真机待验：装 AO 后在 Activity/Groups 顶栏导出 JSON，确认 Groups 文件包含每个节点的 delay/available/selected；装 AN 后在 CFG 运行 `clientlog report --hours 24 --device <故障机 UUID>`，确认 chain 覆盖率、真实流量按组、DNS cache miss 和 group_snapshot；下一次长时间断网→复网，活动页应出现 `DNS cache miss ×N`，详情可一键重启。`profile_rev` 目前只标 client-reported，尚未匹配 published revision。
-- AF/AE/AD 真机待验（优先）：装 AF 后确认全部完成的 Plan 卡没有 Edit，Plan history 能看到模型/用户每次版本和来源；Android 17 启动即请求 `ACCESS_LOCAL_NETWORK`，light theme 下 Groups/Settings 可读。装 AE 后确认 Test profile 下 AC 走查只剩 4 张卡（VFS link、job_run、artifacts 目录删除、telemetry_upload），预检拒绝的调用不再弹卡；并确认 `appfiles/conductor/trace-turns/` 的完整 turn 快照、最终回答和 tool calls 未丢，`diagnostics_export kind=trace` 的 `totalRequests`/`droppedRequests` 与实际一致；`file_stat` 对 missing path 报错；`diagnostics_export kind=bogus_kind` 被拒；`plan_update items=[]` 的 recitation 是 `cleared by the model`。同时复验 AC 的 Plan 卡、`[runtime:*]`、图片-only、确认卡、Stop、根相对链接和 AB 的 inbox/artifact/consent。provider 对尾部 plan user message 的接受度和缓存命中仍需真机观察。
-- 本地模拟器：`scripts/e2e-emulator.sh` 已能在无头 arm64 API 36 上跑启动/首屏冒烟，AVD `wondersing-e2e`。磁盘清理改为按自有足迹：`app/build` 1.5GB、e2e 产物 128MB、AVD snapshots 0、AVD 数据 4GB；可用空间只保下一轮 3/4GB 余量（首次装 SDK 8GB），不再用 10/20GB 绝对阈值。`--size` 会打印预算和是否清理。安装与完整策略见 [`docs/local-testing.md`](docs/local-testing.md)。
-- 下一批优先：AF/AE/AD 真机验收；Share Key VFS 真机/浸泡验收；长分析 continuation、进程死亡 turn 快照、`conductor/` 旧文件清理、83 core 不可达取证。VFS 后台服务已落地，不再按“只在前台”假设设计。
-- AA 真机待验：装 AA 后确认 Rich 滚动条滑动时出现；搜索栏再点放大镜关闭，且没有重复的关闭按钮/输入框放大镜；TOC 长条目两行不裁切；行内代码点按不复制、长按可选择；用户消息时间常显；代码块 `Code` 表头和复制对勾；自动换行只在 Raw 出现。
-- 历史真机待验（未单独跟踪）：`web_search` 真实 DeepSeek key 的正常/空结果/`max_uses_exceeded`/超时取消/sources；`analyze_image(file_id/truncation)`；`http_fetch` 非图片下载；其余 A0–A5 UI 项按 [`docs/agent-runtime.md`](docs/agent-runtime.md) 记录复验。
-- 回归文档：Conductor [`docs/conductor-eval.md`](docs/conductor-eval.md)、VFS [`docs/vfs-dry-run.md`](docs/vfs-dry-run.md)、VFS 稳定性/浸泡 [`docs/vfs-connection-stability.md`](docs/vfs-connection-stability.md) / [`docs/vfs-soak-test.md`](docs/vfs-soak-test.md)、版本标签 [`docs/versioning.md`](docs/versioning.md)；发布流程见 `AGENTS.md`。
+- 当前已发布 `wonder.B5`（tag `v1.15.0-alpha.13-wonder.B5`，commit `912aa26`；
+  Test `46252776594`、Release `46253139551`、notify `46253810812`；arm64 APK
+  35,296,146 B，sha256 `4bb13e451033ff7a603851a0a6238505c11e5cf6c52e428c7539a79892956a5f`）。
+  B5 内容：VFS 自诊断、`app.data.proxy_groups` Scope 重命名、Link 创建入口下移与
+  文案清理；B4 的 UI 基线保留。
+- VFS 下一步（owner-led）：装 B5 做真机链路验收；从
+  `app.data.diagnostics/index.json` 和 `vfs-events.jsonl` 留证，再与 Portal/CLI
+  按需对照。之后做 VFS UI 整体审计、Egress/Keystore 真机、浸泡；
+  `app.data.proxy_groups` 仍待全局 group snapshot。
+- Conductor 下一步：AF/AE/AD 真机验收、上游 2026-11 同步、`conductor/` 旧诊断文件清理、
+  83 core 不可达取证；详见「现在待办」。
+- 下一版本标签为 `B6`（两位 base-36），算法见 [`docs/versioning.md`](docs/versioning.md)。
+- 本地验证：`./scripts/local-test.sh --offline`（688 用例）、`./scripts/e2e-emulator.sh`；
+  真机/浸泡仍由主人引导。
 
 ## 最近完成
 
-- wonder.AO（2026-11-24）：手动导出。Activity 顶栏导出最近 48h 活动事件 JSON；Groups 顶栏导出所有组/节点的 delay/available/selected 和 app/device/profile 元数据；`ExportJsonTest` 2 项。AO 是过渡方案，AP 的 Share Key VFS 会统一成一个入口并移除分散按钮。Test `45428806514`、Release `45429596077`、notify `45431589593` 均成功；arm64 APK `SFA-1.15.0-alpha.13-wonder.AO-arm64-v8a.apk`（35,192,270 bytes，sha256 `c6fae5bbad63e42e45462308d62f0a753a7c589c406d9a43e4397579d3fec1fe`）。Activity 分享面板在模拟器实核；Groups 导出由单测覆盖（模拟器无 profile 未点开）。
-- wonder.AN（2026-11-24）：联合可观测性。活动页新增 `dns_cache_miss`（SERVICE 轨道、5 分钟桶、计数、after network change、问题轴、详情 Restart service），用于长时间无网→复网后的 fake-IP 失配；遥测新增 `conn_minute.chain` 组归因、`profile_rev`、每 15 分钟 `group_snapshot`，契约见 [`docs/telemetry-observability.md`](docs/telemetry-observability.md)。CFG `b4ea6f3` 上线按设备分段报告、按组真实下行、DNS 缺映射、组健康快照、profile rev 和 `clientlog compare`（样本不足拒绝结论）；152 项测试/selfcheck 绿，Worker 已部署，生产 `current` 指向 `b4ea6f3`；未改订阅组构成。本地测试/E2E/模拟器实核；Test `45400989120`、Release `45401972710`、notify `45403594333` 均成功；arm64 APK `SFA-1.15.0-alpha.13-wonder.AN-arm64-v8a.apk`（35,182,222 bytes，sha256 `1d8ea851e3fdbf269abb37535a47d8f80e9c6f471af720bec302a2b5c0c937c5`）。待装 AN 验证字段落库和下一次断网复网事件。
-- wonder.AM（2026-11-24）：移除节点级 URLTest 标记。本地活动日志不再解析内核 `outbound/urltest[...]` 行，也不再写入 `URLTEST`/`URLTEST_HEALTH` 事件；URLTest 轨道、图例项和汇总 chip 一并移除，旧数据里的 URLTest 行在新版本加载时丢弃。组切换、`group_unavailable`、`group_stuck` 保留；节点级 URLTest 数据仍进遥测。背景是 27 节点组里 10 多个节点失败时，每 5 分钟桶都会合并出一个 `unavailable` 标记，容易被读成组故障。验证：模拟器重放带旧 URLTest 行的数据后标记清空（`build/e2e-emulator/activity-am.png`）；9 项 ActivityLogTest、8 项 GroupHealthMonitorTest 绿；`e2e-emulator.sh --no-build` 通过；Test CI `45217670530`、Release `45218371722`、notify `45220339650` 成功；arm64 APK `SFA-1.15.0-alpha.13-wonder.AM-arm64-v8a.apk`（35,176,730 bytes，sha256 `d6996eb799e3b171482ceca56952f6846808bf39d77a77d392fcb04d84d66f45`）。待真机确认 Google 组不再每 5 分钟出现标记。
-- wonder.AL（2026-11-23）：活动点阵图语义与可读性修正。单节点 URLTest 失败/高延迟不再标为异常或投影到问题轴；新增组级 `group_unavailable`（组内没有任何可用节点）和 `group_stuck`（选中节点连续失败 10 分钟仍未切换），带启动 1 分钟宽限和 60 秒确认，避免启动首测未完成的假阳性。无物理上行网络时自动跳过遥测上传（含停止最终刷新和手动上传），不记失败事件。标记增加状态色：服务停止灰，网络丢失/Tailscale 掉线/组异常红，URLTest 不可用淡色、健康翻转为紫，订阅未变同心圆、变更/切换实心；电源按 awake/screen off/doze/power save 着色并在图例下加色标。详情改为左对齐两列，连接错误标题改单数、错误类型移到 `reason`、总是显示 Count，聚合事件显示 Last seen，旧数据加载时迁移。规则见 [`docs/activity-log.md`](docs/activity-log.md)。10 项 ActivityLogTest、8 项 GroupHealthMonitorTest 绿；Test CI `45207174604`、Release `45207852307`、notify `45209705455` 均成功；arm64 APK `SFA-1.15.0-alpha.13-wonder.AL-arm64-v8a.apk`（35,178,930 bytes，sha256 `bc742a3da94859015c325424f71feda7db5096622293ec14fc0b1537827d0908`）。待真机确认组级异常和离线静默。
-- wonder.AK（2026-11-22）：事件点阵图分诊版。新增 `CONNECTION` / `POWER` / `SYSTEM` 轨道（连接错误红色下三角、电源空心圆、系统方块），连接错误按 5 分钟桶 + 错误类别聚合计数；崩溃、OOM 标记带 `evidence` 并可打开对应报告，异常进程退出来自 `ActivityManager` 退出历史；服务告警、VPN 撤销/恢复、订阅切换、配置重载入图；详情显示 ±10 分钟内邻近事件并可 `Focus ±15 min`，选中只加描边环和竖向游标、不遮挡原标记；图例按轨道顺序排列，Group/Version 改空心形状避免与 Network/Tailscale 撞形。规则见 [`docs/activity-log.md`](docs/activity-log.md)。本地 9 项 ActivityLogTest 绿，`local-test.sh` 与 `e2e-emulator.sh` 通过；Test CI `45013586980`、Release `45013933949`、notify `45014538013` 均成功；arm64 APK `SFA-1.15.0-alpha.13-wonder.AK-arm64-v8a.apk`（35,170,922 bytes，sha256 `1e1a76434c334e3330bb53f7a6197b57b93c3a417980cc9227bde8904b42c338`）。待真机确认各轨道、报告跳转和聚焦窗口。
-- wonder.AF（2026-11-21）：Plan 卡完成态、变更历史与 Android UI 同步。全部 `done` 后 Plan 卡隐藏 Edit，不再提供 Reopen；`PlanStore` 记录最近 20 条 `PlanEvent`（version/time/actor/action/state），`PlanState.updatedBy` 进入 `[runtime:plan]`，Plain Transcript/Copy/Save/`.runtime/conversation.md` 增加 `## Plan history`。合入上游 light theme/tonal 对比度、Android 17 本地网络权限时机、VPN 文案和字符串/翻译修复。release note 只列 `app/src/main` 的应用改动，内部 AGENTS/docs/CI/工具链不再进入 release note。735 用例绿；Test CI `44917186130`、Release `44917608007`、notify `44918250291` 均成功；arm64 APK `SFA-1.15.0-alpha.13-wonder.AF-arm64-v8a.apk`（35,117,506 bytes，sha256 `52f541c5e7a2f853804016903ddb58ff96db33d31f9e904d175701bc13e40369`）。待真机确认 Plan 完成态/历史和 Android 17 权限。
-- wonder.AE（2026-11-21）：确认卡收敛与本地测试基础设施。新增 `ApprovalProfile` / `ConfirmationKind` / `BulkApproval`，工具在弹卡前预检参数，按 read-only / workspace / test 信封自动放行可信调用；AC 走查的 43 张卡在 Test profile 下只剩 4 张边界卡，支持按范围批量/本轮批准和会话创建文件跟踪。加入无头 arm64 API 36 模拟器启动/首屏冒烟；磁盘清理改为按自有足迹预算（`app/build` 1.5GB、e2e 产物 128MB、AVD snapshots 0、AVD 数据 4GB），可用空间只保下一轮 3/4GB 余量。731 用例绿；Test CI `44905954058`、Release `44906224677`、notify `44906886389` 均成功；arm64 APK `SFA-1.15.0-alpha.13-wonder.AE-arm64-v8a.apk`（35,111,350 bytes，sha256 `e2ce9972fc0607ab4d37c3b2a117c1ae2afb582ea0024fe3de9a5d41bc8125a0`）。未接真机，待装 AE 验证审批卡和模拟器改动。
-- wonder.AD（2026-11-21）：Conductor 可观测性与高置信度修复。API trace 存合并后的 `chat.completion`（不再存 SSE 原文），按 reasoning → content → tool args 裁剪，最终回答和工具调用优先保留；长请求保留尾部 `requestTail`；每个 turn 写完整快照 `trace-turns/trace-turn-*.json`（最近 3 份、约 12MB），导出带 `totalRequests`/`droppedRequests`/`missingBefore`；保留 `reasoning` 别名。修复 `file_stat` 幽灵文件、`diagnostics_export` 未知 kind、计划清空归因，`plan_update` 返回渲染后的 recitation。AGENTS 增加数据完整性停手规则、发版五步收尾和禁 `Co-Authored-By`。712 用例绿；Test CI `44890575280`、Release `44890834474`、notify `44891607131` 均成功；arm64 APK `SFA-1.15.0-alpha.13-wonder.AD-arm64-v8a.apk`（35,087,234 bytes，sha256 `24c82b9f8d597ad30d90f8fb59e9228adaa316e2b931deeb89aa00888a5fdac0`）。未接真机，待装 AD 验证 trace 快照和工具修复。
-- wonder.AC（2026-11-21）：Conductor Plan 与 Agent Runtime 加固。新增 core capability `plan_update`、会话持久化的 PlanStore、尾部 `[runtime:plan]` 复诵和可折叠/可编辑计划卡；`[runtime:*]` 统一 runtime 标记并清理旧 `[conductor:*]`；压缩摘要改为脱敏/转义的 `[runtime:summary]` user block；修复聊天附件会话恢复、确认卡生命周期、Stop 半轮丢失、流式 partial assistant、图片-only 请求、routing 直接工具、批量审批、跨轮 tool id、fitToBudget、trace `/clear` 竞态、turn usage 归属、plan 上限/脱敏和 provider 400 回退等边界。699 用例绿；Test CI `44869898056`、Release `44870226112`、notify `44870995026` 均成功；arm64 APK `SFA-1.15.0-alpha.13-wonder.AC-arm64-v8a.apk`（35,080,810 bytes，sha256 `cef2e4a3f33e1a3fc644c938d2bdb4c353570254cde2eae76c6c5990cdb815a7`）。未接真机，待装 AC 验证计划卡和 provider 行为。
-- wonder.AB（2026-11-21）：Conductor 共享文件与 MCP 产物管道。聊天附件和 `request_files` 通过 `conductor/resources/inbox` 虚拟只读路径接入 VFS（零拷贝，`workdir` 不能读）；`job_file` 的二进制结果按标准 MCP content blocks（embedded `resource` / `resource_link`）回传并物化到 `conductor/resources/artifacts`，base64 不进 transcript；`analyze_image` 支持聊天附件 id 和 workspace 路径；非 `file_*` 工具的超大输出 offload 到 artifacts；空查询工具目录改一行说明；`conductor` consent 文案说明包含共享文件。设计见 [`docs/conductor-resource-pipeline.md`](docs/conductor-resource-pipeline.md)。661 用例绿；Test CI `44772077949`、Release `44772730508`、notify `44774077498` 均成功；arm64 APK `SFA-1.15.0-alpha.13-wonder.AB-arm64-v8a.apk`（35,047,074 bytes）。Portal 侧 commit `5b58b00` + `fcacf70`，199 用例绿并已部署。未接真机，收件端验收待装 AB 后确认。
-- wonder.AA（2026-11-20）：Conductor 消息流与 Viewer 常规化。移除行内代码点按复制，恢复系统长按选择/Copy；用户消息时间常显；围栏代码块始终有 `Code`/语言表头和 48dp 复制按钮；Viewer 搜索栏去掉重复关闭按钮和输入框放大镜，TOC 改用列表图标并修正长条目裁切，自动换行仅 Raw；Rich RecyclerView 改用带 `android:scrollbars="vertical"` 的 XML 布局，修复滚动条不出现。620 用例绿；Test CI `44744505553`、Release `44744926082`、notify `44746082480` 均成功；arm64 APK 和本地 bare tag 已确认。
-- wonder.A9（2026-11-20）：Viewer 导航与 trace 规范化。Rich/Raw 垂直滚动条；搜索（Rich 按 block 高亮，Raw 用 Sora 搜索）；Markdown 标题目录（Rich block / Raw 行）；API trace response body 把流式 chat.completion.chunk 合并成标准 chat.completion JSON，原始 api-trace.json 保留 SSE。620 用例绿；Test CI `44730868746`、Release `44731452685`、notify `44732495500` 均成功；arm64 APK 和本地 bare tag 已确认。
+- wonder.B5（2026-11-29）：VFS 自诊断与 Scope 重命名。`app.data.diagnostics` 增加
+  `vfs` 快照，`app.data.diagnostics/vfs-events.jsonl` 与
+  `app.files/diagnostics/` 提供有界事件；`app.data.groups` → `app.data.proxy_groups`，
+  旧名不保留。New Link 下移与文案清理一并发布。688 JVM 用例绿；`e2e-emulator.sh`
+  通过；Test `46252776594`、Release `46253139551`、notify `46253810812` 成功；
+  arm64 APK `SFA-1.15.0-alpha.13-wonder.B5-arm64-v8a.apk`（35,296,146 bytes，
+  sha256 `4bb13e451033ff7a603851a0a6238505c11e5cf6c52e428c7539a79892956a5f`）。
+- wonder.B4（2026-11-29）：VFS UI 收口：边界文案、New Link 抽屉、必填/随机 Name、
+  Link 卡片配对状态与 Scope chips、可选中文本、配对弹卡即时打开。Test `46242118610`、
+  Release `46242475281`、notify `46243130580` 成功；arm64 APK 35,288,022 bytes，
+  sha256 `4aca2e00f32fbf7ec5602079ab481a790294a3f6f5fd02f6ec4a664c61ad96d7`。
+- wonder.B3（2026-11-28）：按设备 Relay API Key；移除共享 Relay token、Provider key
+  与 deviceSecret。Portal `7820547`；Test `46161691887`、Release `46162061609`、
+  notify `46162912442` 成功；arm64 APK 35,282,674 bytes，
+  sha256 `a8d903f348eb364650091ef5436b02a3b9b6c9b4a259849df0b00015538aca9f`。
+- wonder.B2（2026-11-28）：配对卡片 Copy/Refill 单行、倒计时独立；arm64 APK
+  35,285,230 bytes；sha256
+  `40fa0e4d4e619b077279b0bdf65cba117123a78205f124aeac9eafad4cb51763`。
+- wonder.B1（2026-11-28）：状态栏高度恢复、Relay 卡操作/Link Stop/Refill；arm64 APK
+  35,285,166 bytes；sha256
+  `e8ddf9a68625a0e8eee19f2856accc0db8c631eba57bcc3ff4d5ab8d59235507`。
 - 更早版本见 [`docs/agent-runtime.md`](docs/agent-runtime.md)、GitHub Releases 和 git history。
