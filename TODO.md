@@ -25,9 +25,9 @@
 ### VFS
 
 - [ ] **B6 发版（等主人指令）**：dev 已包含配对完成提示、MIME 修正、随机名字去重、
-  Sparkles 图标、诊断字段边界与请求路径（`db61818`，Test `46265232790` 绿），以及
+  Sparkles 图标、诊断字段边界与请求路径（`0db9658`，Test `46265891621` 绿），以及
   CLI 的 status/错误提示/`get --force` 修正；按指令暂不发版，B5 仍是线上包。
-- [ ] **Portal CLI 修复部署（等主人指令）**：`0f0dbc3`（含 `3c52361`、`facdc71`）修复非交互 Node 查找、
+- [ ] **Portal CLI 修复部署（等主人指令）**：`b49d1e3`（含 `3c52361`、`facdc71`、`0f0dbc3`）修复非交互 Node 查找、
   `read --offset`、probe 退出码/短超时、错误提示和 `get` 覆盖保护；`pnpm check` 187 项通过；
   尚未 `service-install`，避免打断当前测试。
 - [ ] **真机链路验收（Owner-led）**：安装 B5 或后续 B6 后新建设备与 Relay API Key、
