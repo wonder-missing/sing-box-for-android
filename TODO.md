@@ -24,7 +24,13 @@
 
 ### VFS
 
-- [ ] **真机链路验收（Owner-led）**：安装 B5 后新建设备与 Relay API Key、创建 Link、`vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、离线/Doze 503 和自动重连；已知文件 sha256 一致。
+- [ ] **B6 发版（等主人指令）**：dev 已包含配对完成提示、MIME 修正、随机名字去重和
+  Sparkles 图标（`3a3e495`，Test `46261389496` 绿）；按指令暂不发版，B5 仍是线上包。
+- [ ] **Portal CLI 修复部署（等主人指令）**：`3c52361` 修复非交互 Node 查找并增加
+  `read --offset`；`pnpm check` 187 项通过；尚未 `service-install`，避免打断当前测试。
+- [ ] **真机链路验收（Owner-led）**：安装 B5 或后续 B6 后新建设备与 Relay API Key、
+  创建 Link、`vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、
+  App/Relay 重启、离线/Doze 503 和自动重连；已知文件 sha256 一致。
 - [ ] **Egress 与真机 Keystore**：VPN on/off、per-app include、规则切换时 `VpnService.protect` 与 DNS 生效；进程死亡/重启后 Share secret 与 Relay API Key 仍可解密；密钥不进日志、通知或导出。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
 - [ ] **`app.data.proxy_groups`**：接全局 group snapshot，恢复为可创建 Scope；root 为
