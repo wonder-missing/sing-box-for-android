@@ -2334,7 +2334,7 @@ object VfsRelayRuntime {
                 put("pair_errors", pairErrors.get())
                 put("event_count", VfsRelayDiagnostics.eventCount())
                 put("event_log_bytes", VfsRelayDiagnostics.eventLogBytes())
-                put("events", VfsRelayDiagnostics.events(100))
+                put("recent_events", VfsRelayDiagnostics.events(100))
             }
         }.getOrElse {
             buildJsonObject {
