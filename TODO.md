@@ -27,8 +27,11 @@
 - [ ] **真机链路验收（Owner-led）**：安装 B7 后新建设备与 Relay API Key、创建 Link、
   `vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、
   离线/Doze 503、自动重连和 `status --probe` 退出码；已知文件 sha256 一致。
-- [ ] **稳定网络大包复测**：B7 后在手机静止、Wi-Fi/满格蜂窝下，保持 App 后台复测
-  64 KB `read`、500 KB+ `get` 和 3 并发；若仍超时再查中继/后台传输与心跳阻塞。
+- [ ] **稳定网络大包复测**：单帧已封顶 16 KiB（心跳和文件共用一条发送队列，
+  更大的帧会在 90 秒拆掉连接）。装上含该上限的版本后，手机静止、
+  Wi-Fi 或满格蜂窝、App 保持后台，复测默认 `read` 和 500 KB+ `get`；
+  确认不再出现 `PROVIDER_TIMEOUT` / `heartbeat_timeout`。CLI 已按同样
+  大小分块，当前 B7 上的 `vfsc get` 也不再一次要 1 MiB。
 - [ ] **Egress 与真机 Keystore**：VPN on/off、per-app include、规则切换时 `VpnService.protect` 与 DNS 生效；进程死亡/重启后 Share secret 与 Relay API Key 仍可解密；密钥不进日志、通知或导出。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
 - [ ] **`app.data.proxy_groups`**：接全局 group snapshot，恢复为可创建 Scope；root 为

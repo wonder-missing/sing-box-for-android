@@ -65,7 +65,12 @@
 - 创建 Share 生成 128-bit `linkId`、32B `secret`、16B `shareId`；Share 存 `noBackupFilesDir/vfs/`，secret 和 Relay API Key 用 Android Keystore AES-256-GCM 加密。
 - `K = HKDF-SHA256(secret, salt=linkId, info="wsvfs/v1")`；每个请求 32B `clientNonce`，派生 `Kreq/Kresp`；AES-256-GCM，AAD 绑定 `v/op/linkId/reqId/clientNonce/ts/iv/direction`；timestamp ±5 分钟，nonce 去重。
 - Pairing Code 16 字符 Crockford base32，大小写不敏感，5 分钟、单次；pair 响应返回 Share Key、scopes 和 roots；CLI 成功持久化 key 后才报告 connected。`pairId = base64url(HKDF-SHA256(codeASCII, salt=linkId_raw, info="wsvfs/pair/id", 16))`；App 与 CLI 各自派生，Relay 只看到公开 pairId。
-- 数据操作：`stat/list/read`；路径绝对、以 `/` 为根、禁止 `.`/`..`/`//`、≤4 KiB；`list` 按 path bytewise 排序，opaque cursor 绑定 link/path/limit，页 ≤1 MiB/10k entries；`read` 单次 ≤1 MiB，带 `offset/length/etag/eof`；`get` 由 CLI 分块写到临时文件，sha256 校验后 rename。
+- 数据操作：`stat/list/read`；路径绝对、以 `/` 为根、禁止 `.`/`..`/`//`、
+  ≤4 KiB；`list` 按 path bytewise 排序，opaque cursor 绑定 link/path/limit，
+  页 ≤1 MiB/10k entries。`read` 请求 ≤1 MiB；Provider 每个响应最多返回
+  16 KiB 文件字节，用 `nextOffset`/`eof` 续读。这一帧和心跳共用
+  WebSocket 发送队列，更大的帧会在 90 秒超时并拆掉连接。`get` 按 16 KiB
+  分块写临时文件，sha256 校验后 rename。
 - P0 向量（HKDF/AAD/AES-GCM/cursor/at-rest）以参考文档附录 A 为 source of truth；Kotlin/Node 必须逐字节复现。
 
 ## 5. 状态与生命周期

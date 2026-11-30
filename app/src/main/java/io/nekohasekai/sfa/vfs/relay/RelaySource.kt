@@ -182,6 +182,7 @@ class RelayAbsoluteSource(
         if (offset < 0 || length < 0 || length > RelayWire.MAX_READ_BYTES) {
             throw RelaySourceException(RelayInnerError.BAD_REQUEST, "invalid read range")
         }
+        val framed = length.coerceAtMost(RelayWire.MAX_READ_FRAME_BYTES)
         val segments = RelayPaths.segments(path)
         if (segments.isEmpty()) {
             throw RelaySourceException(RelayInnerError.NOT_SUPPORTED, "directories are not readable")
@@ -197,7 +198,7 @@ class RelayAbsoluteSource(
         }
         val read =
             try {
-                routed.delegate.read(routed.relative, offset, length)
+                routed.delegate.read(routed.relative, offset, framed)
             } catch (error: VfsException) {
                 throw mapVfsError(error)
             }

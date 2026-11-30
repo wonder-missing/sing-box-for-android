@@ -122,6 +122,14 @@ object RelayWire {
     const val VERSION: Int = 1
     const val MAX_ENVELOPE_BYTES: Int = 8 * 1024 * 1024
     const val MAX_READ_BYTES: Int = 1024 * 1024
+
+    /**
+     * File bytes in one response. Heartbeats share this socket's send queue,
+     * and the relay abandons a response after 90s. 16 KiB stays inside that
+     * budget at the ~1 KB/s path measured on B7; the client continues with
+     * nextOffset.
+     */
+    const val MAX_READ_FRAME_BYTES: Int = 16 * 1024
     const val MAX_LIST_ENTRIES: Int = 10_000
     const val DEFAULT_LIST_LIMIT: Int = 1_000
     const val MAX_LIST_PAGE_BYTES: Int = 1024 * 1024

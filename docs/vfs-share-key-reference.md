@@ -52,7 +52,9 @@ Close codes：`4414` 设备撤销、`4404` replaced、`1001` 进程 shutdown。
 - `pairId = base64url(HKDF-SHA256(codeASCII, salt=linkId_raw, info="wsvfs/pair/id", 16))`。
 - `K = HKDF-SHA256(secret, salt=linkId, info="wsvfs/v1")`；每请求 32B `clientNonce`，派生 `Kreq/Kresp`。
 - AES-256-GCM；AAD 绑定 `v/op/linkId/reqId/clientNonce/ts/iv/direction`；timestamp ±5 分钟，nonce 去重。
-- `read` 单次 ≤1 MiB；`list` 页 ≤1 MiB/10k entries，cursor 绑定 link/path/limit；`get` 分块写临时文件，sha256 校验后 rename。
+- `read` 请求 ≤1 MiB，单个响应最多 16 KiB 文件字节，用 `nextOffset`/`eof`
+  续读；`list` 页 ≤1 MiB/10k entries，cursor 绑定 link/path/limit；`get`
+  按 16 KiB 分块写临时文件，sha256 校验后 rename。
 - At-rest AAD：
   - Share secret：`v1|<shareId>|secret`
   - Relay API Key：`v1|relayServer|<localServerId>|apiKey`

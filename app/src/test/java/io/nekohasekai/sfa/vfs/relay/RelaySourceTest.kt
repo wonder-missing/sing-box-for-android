@@ -6,6 +6,7 @@ import io.nekohasekai.sfa.vfs.VfsException
 import io.nekohasekai.sfa.vfs.VfsRead
 import io.nekohasekai.sfa.vfs.VirtualDirectorySource
 import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -210,6 +211,24 @@ class RelaySourceTest {
             expectCode(RelayInnerError.RANGE_NOT_SATISFIABLE) {
                 files.read("/appfiles/a.txt", 100, 5, null)
             }
+        }
+
+    @Test
+    fun readStaysInsideOneSocketFrame() =
+        runBlocking {
+            val files = source(setOf(RelayScope.APP_FILES))
+            val total = RelayWire.MAX_READ_FRAME_BYTES + 100
+            val payload = ByteArray(total) { (it and 0xff).toByte() }
+            File(filesDir, "wide.bin").writeBytes(payload)
+            val first = files.read("/appfiles/wide.bin", 0, RelayWire.MAX_READ_BYTES, null)
+            assertEquals(RelayWire.MAX_READ_FRAME_BYTES, first.data.size)
+            assertFalse(first.eof)
+            assertEquals(RelayWire.MAX_READ_FRAME_BYTES.toLong(), first.nextOffset)
+            assertArrayEquals(payload.copyOf(RelayWire.MAX_READ_FRAME_BYTES), first.data)
+            val second = files.read("/appfiles/wide.bin", first.nextOffset, RelayWire.MAX_READ_BYTES, first.etag)
+            assertEquals(100, second.data.size)
+            assertTrue(second.eof)
+            assertArrayEquals(payload.copyOfRange(RelayWire.MAX_READ_FRAME_BYTES, total), second.data)
         }
 
     @Test
