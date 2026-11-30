@@ -58,6 +58,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -86,6 +87,7 @@ import io.nekohasekai.sfa.compose.topbar.OverrideTopBar
 import io.nekohasekai.sfa.compose.util.ensureContrast
 import io.nekohasekai.sfa.compose.util.rememberSheetDismissFromContentOnlyIfGestureStartedAtTopModifier
 import io.nekohasekai.sfa.constant.Status
+import io.nekohasekai.sfa.telemetry.NodeMark
 import io.nekohasekai.sfa.utils.CommandClient
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -325,6 +327,7 @@ private fun GroupsCardContent(
                             GroupDotsGrid(
                                 group = group,
                                 palette = palette,
+                                marks = uiState.marks,
                                 onClick = { onToggleExpanded(group.tag) },
                                 modifier = Modifier.animateItem(),
                             )
@@ -462,6 +465,7 @@ private fun GroupHeader(
 private fun GroupDotsGrid(
     group: Group,
     palette: UrlTestPalette,
+    marks: Map<String, NodeMark>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -504,6 +508,21 @@ private fun GroupDotsGrid(
                         size = Size(dotSizePx, dotSizePx),
                         cornerRadius = cornerRadius,
                     )
+                    val mark = marks[item.tag]
+                    if (mark != null && mark.mask != 0) {
+                        val thickness = dotSizePx * NODE_MARK_THICKNESS
+                        NODE_MARK_LINES.forEachIndexed { slot, line ->
+                            if (mark.mask and (1 shl slot) != 0) {
+                                drawLine(
+                                    color = Color.White,
+                                    start = Offset(x + line.x1 * dotSizePx, y + line.y1 * dotSizePx),
+                                    end = Offset(x + line.x2 * dotSizePx, y + line.y2 * dotSizePx),
+                                    strokeWidth = thickness,
+                                    cap = StrokeCap.Butt,
+                                )
+                            }
+                        }
+                    }
                     if (item.tag == group.selected) {
                         drawCircle(
                             color = Color.White,

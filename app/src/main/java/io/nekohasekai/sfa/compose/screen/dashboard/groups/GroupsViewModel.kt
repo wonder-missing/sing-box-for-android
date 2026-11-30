@@ -1,6 +1,7 @@
 package io.nekohasekai.sfa.compose.screen.dashboard.groups
 
 import androidx.lifecycle.viewModelScope
+import io.nekohasekai.libbox.ConnectionEvents
 import io.nekohasekai.libbox.OutboundGroup
 import io.nekohasekai.sfa.compose.base.BaseViewModel
 import io.nekohasekai.sfa.compose.base.ScreenEvent
@@ -8,6 +9,8 @@ import io.nekohasekai.sfa.compose.model.Group
 import io.nekohasekai.sfa.compose.model.GroupItem
 import io.nekohasekai.sfa.compose.model.toList
 import io.nekohasekai.sfa.constant.Status
+import io.nekohasekai.sfa.telemetry.NodeMark
+import io.nekohasekai.sfa.telemetry.NodeMarkTracker
 import io.nekohasekai.sfa.telemetry.TelemetryRuntime
 import io.nekohasekai.sfa.utils.AppLifecycleObserver
 import io.nekohasekai.sfa.utils.CommandClient
@@ -27,6 +30,7 @@ data class GroupsUiState(
     val expandedGroups: Set<String> = emptySet(),
     val testingGroups: Set<String> = emptySet(),
     val showCloseConnectionsSnackbar: Boolean = false,
+    val marks: Map<String, NodeMark> = emptyMap(),
 )
 
 sealed class GroupsEvent : ScreenEvent {
@@ -38,6 +42,28 @@ class GroupsViewModel(private val sharedCommandClient: CommandClient? = null) :
     CommandClient.Handler {
     private val commandClient: CommandClient
     private val isUsingSharedClient: Boolean
+
+    private val marksTracker = NodeMarkTracker()
+    private val marksClient =
+        CommandClient(
+            viewModelScope,
+            CommandClient.ConnectionType.Connections,
+            object : CommandClient.Handler {
+                override fun writeConnectionEvents(events: ConnectionEvents) {
+                    val snapshot = marksTracker.apply(events)
+                    viewModelScope.launch(Dispatchers.Main) {
+                        updateState { copy(marks = snapshot) }
+                    }
+                }
+
+                override fun onDisconnected() {
+                    marksTracker.reset()
+                    viewModelScope.launch(Dispatchers.Main) {
+                        updateState { copy(marks = emptyMap()) }
+                    }
+                }
+            },
+        )
 
     private val _serviceStatus = MutableStateFlow(Status.Stopped)
     val serviceStatus = _serviceStatus.asStateFlow()
@@ -78,12 +104,20 @@ class GroupsViewModel(private val sharedCommandClient: CommandClient? = null) :
                         updateState { copy(isLoading = true) }
                         commandClient.connect()
                     }
+                    // The connection stream is local-only; a remote dashboard
+                    // has no local outbound tags to mark.
+                    if (target.remoteServerId == null) {
+                        marksClient.connect()
+                    } else {
+                        marksClient.disconnect()
+                    }
                 } else {
                     if (isUsingSharedClient) {
                         commandClient.removeHandler(this@GroupsViewModel)
                     } else {
                         commandClient.disconnect()
                     }
+                    marksClient.disconnect()
                 }
             }
         }
@@ -95,6 +129,8 @@ class GroupsViewModel(private val sharedCommandClient: CommandClient? = null) :
 
     override fun onCleared() {
         super.onCleared()
+        marksClient.disconnect()
+        marksTracker.reset()
         if (isUsingSharedClient) {
             commandClient.removeHandler(this)
         } else {
