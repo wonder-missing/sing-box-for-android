@@ -100,11 +100,14 @@
 
 ## 下个会话接手
 
-- 本提交发布 `wonder.BC`（`WONDER_BUILD=BC`）。功能在 `919cb0ab`：
-  已有 Link 上增删 Selected files，不换 key、不重新配对。
+- 已发布 `wonder.BC`（tag `v1.15.0-alpha.13-wonder.BC`，commit `6fa47dcb`）：
+  已有 Link 上增删 Selected files，不换 key、不重新配对。功能 `919cb0ab`。
   Portal `c4771ea` 已部署：`status` 只列当前 Link；不在 Relay 上的
   本地 key 返回 `LINK_UNKNOWN` 且 `retryable` 为 false；
   `--max-bytes` 上限是 16384。hint 里的 `New code` 改为 `new code`。
+  Test `46414825622`、Release `46415264755`、notify `46416497220` 成功。
+  arm64 APK `SFA-1.15.0-alpha.13-wonder.BC-arm64-v8a.apk`（35,316,422 bytes，
+  sha256 `9d0cefa343cc59f5554026e5b5b9ba36ab5016203cf3d71c8910a1d80ee104bd`）。
 - 已发布 `wonder.BB`（tag `v1.15.0-alpha.13-wonder.BB`，commit `00cf6cb8`）：
   `get` 走二进制流，发送队列最多两块；Relay 不再按分钟限额。
   预览 `read` 仍是 16 KiB。功能提交 `c52f04c2`。Portal `654ba3c` 已部署。
@@ -129,7 +132,12 @@
 ## 最近完成
 
 - wonder.BC（2026-11-30）：已有 Link 上增删已选文件，不换 Share Key。
-  功能提交 `919cb0ab`。Portal `c4771ea` 已 `service-install`。真机待测。
+  功能提交 `919cb0ab`。Portal `c4771ea` 已 `service-install`。
+  tag `v1.15.0-alpha.13-wonder.BC`，commit `6fa47dcb`。
+  Test `46414825622`、Release `46415264755`、notify `46416497220` 成功；
+  arm64 APK `SFA-1.15.0-alpha.13-wonder.BC-arm64-v8a.apk`（35,316,422 bytes，
+  sha256 `9d0cefa343cc59f5554026e5b5b9ba36ab5016203cf3d71c8910a1d80ee104bd`）。
+  真机待测。
 - wonder.BB（2026-11-30）：`get` 改为二进制流，Relay 不再按分钟限额。
   预览 `read` 仍是 16 KiB。功能提交 `c52f04c2`。Portal `654ba3c`
   已 `service-install`。tag `v1.15.0-alpha.13-wonder.BB`，commit `00cf6cb8`。
