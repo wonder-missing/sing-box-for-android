@@ -25,6 +25,9 @@
 - [ ] **真机链路验收（Owner-led）**：安装 B8 后新建设备与 Relay API Key、创建 Link、
   `vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、
   离线/Doze 503、自动重连和 `status --probe` 退出码；已知文件 sha256 一致。
+- [ ] **已有 Link 增删文件（Owner-led）**：在一条已配对的 Link 上打开
+  Selected files，添加一个文件，不新建 Link、不重新配对。
+  `vfsc list /selected` 能看到它；移除后列表里消失。
 - [ ] **局域网 get 速率（Owner-led）**：安装 BB 后测。预览 `read` 仍是
   16 KiB 一帧。`get` 是二进制流，Relay 不再按分钟限额。家里局域网对
   `/selected` 里大约 10 MiB 和 35 MiB 的文件测持续速率。本机 `vfsc`

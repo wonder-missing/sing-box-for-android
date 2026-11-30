@@ -1,6 +1,8 @@
 package io.nekohasekai.sfa.vfs.relay
 
 import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.bg.VfsSharingService
@@ -43,6 +45,7 @@ data class VfsRelayShareView(
     val pairExpiresAt: Long?,
     val error: String? = null,
     val stopped: Boolean = false,
+    val selectedUris: List<String> = emptyList(),
 )
 
 sealed interface VfsRelayState {
@@ -2033,6 +2036,39 @@ object VfsRelayRuntime {
     }
 
     /**
+     * Add or remove picked files on an existing Link. The Share Key and pairing
+     * code stay. The next `list /selected` sees the new set.
+     */
+    suspend fun setSelectedUris(
+        context: Context,
+        shareId: String,
+        uris: List<String>,
+    ): Result<Unit> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                ensure(context)
+                checkStore()
+                val current =
+                    latestShare(shareId)
+                        ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Link no longer exists.", false)
+                if (current.revokedAt != null || current.revokingAt != null) {
+                    throw RelayProvisionException("SHARE_REVOKED", "This Link was revoked.", false)
+                }
+                val updated =
+                    repository().update(shareId) { record ->
+                        if (record.revokedAt != null || record.revokingAt != null) {
+                            null
+                        } else {
+                            record.withSelectedUris(uris)
+                        }
+                    } ?: throw RelayProvisionException("SHARE_CHANGED", "This Link changed. Try again.", true)
+                sourceCache.remove(shareId)
+                releaseDroppedUriPermissions(context, current.selectedUris, updated.selectedUris)
+                publishShares()
+            }
+        }
+
+    /**
      * Stop sharing from the notification. Current Links stay on disk with
      * their keys, reads are refused, and the provider socket closes. Process
      * start leaves it stopped. Show pairing line resumes that one Link.
@@ -2649,6 +2685,7 @@ object VfsRelayRuntime {
                     pairExpiresAt = record.pairExpiresAt,
                     error = record.lastError,
                     stopped = record.stopped,
+                    selectedUris = record.selectedUris,
                 )
             }
         _shares.value = views
@@ -2664,6 +2701,28 @@ object VfsRelayRuntime {
         repository().remove(shareId)
         sourceCache.remove(shareId)
         publishShares()
+    }
+
+    private fun releaseDroppedUriPermissions(
+        context: Context,
+        previous: List<String>,
+        next: List<String>,
+    ) {
+        val dropped = previous.toSet() - next.toSet()
+        if (dropped.isEmpty()) return
+        val stillUsed =
+            runCatching { repository().load() }
+                .getOrDefault(emptyList())
+                .flatMap { it.selectedUris }
+                .toSet()
+        val resolver = context.applicationContext.contentResolver
+        for (raw in dropped) {
+            if (raw in stillUsed) continue
+            val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: continue
+            runCatching {
+                resolver.releasePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+        }
     }
 
     private fun recordLastUsed(shareId: String) {

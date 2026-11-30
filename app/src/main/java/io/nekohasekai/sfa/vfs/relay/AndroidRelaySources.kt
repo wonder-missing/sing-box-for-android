@@ -70,7 +70,7 @@ object AndroidRelaySources {
                 },
             )
         val selected =
-            if (share.selectedUris.isEmpty()) {
+            if (RelayScope.USER_SELECTED !in share.concreteScopes) {
                 null
             } else {
                 UserSelectedVirtualDirectorySource(

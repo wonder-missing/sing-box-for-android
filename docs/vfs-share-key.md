@@ -82,14 +82,20 @@
   ≤4 KiB；`list` 按 path bytewise 排序，opaque cursor 绑定 link/path/limit，
   页 ≤1 MiB/10k entries。预览 `read` 请求 ≤1 MiB；Provider 每个响应最多
   返回 16 KiB 文件字节，用 `nextOffset`/`eof` 续读。CLI 的成功 JSON 带
-  `maxFrameBytes`（16384）和 `requestedBytes`。`--max-bytes` 大于一帧时
-  仍只返回一帧，`truncated` 为 true。这一帧和心跳共用 WebSocket 发送队列。
+  `maxFrameBytes`（16384）和 `requestedBytes`。`--max-bytes` 只接受
+  1 到 16384。这一帧和心跳共用 WebSocket 发送队列。
   `get` 在同一条连接上发二进制流：一块 256 KiB，发送队列里最多
   两块，下一块在前一块写出时封好。心跳仍走同一条队列。
   Relay 不按分钟计算请求次数。
   文件在读取过程中变了，返回 `FILE_CHANGED`
   （退出码 3，`retryable: true`）；文件还在追加时，重试会再次失败，
   直到写入停下来。
+  已有 Link 可以增删 `/selected` 里的文件，Share Key 和配对码不变；
+  下一次 `list /selected` 就是新的集合。第一次加入文件时打开
+  `user.selected`。清空文件后这个 scope 还在。
+  `status` 只列当前 Link。已经不在 Relay 上的本地 key 用
+  `links --local` 看；对它下命令得到 `LINK_UNKNOWN`，
+  `retryable` 为 false。
 - P0 向量（HKDF/AAD/AES-GCM/cursor/at-rest）以参考文档附录 A 为 source of truth；Kotlin/Node 必须逐字节复现。
 
 ## 5. 状态与生命周期

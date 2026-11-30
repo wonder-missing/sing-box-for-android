@@ -986,6 +986,13 @@
     <string name="share_files_warning_red_short">可能暴露凭据、原始文件或对话。</string>
     <string name="share_files_warning_picker_short">仅共享你选中的文件。</string>
     <string name="share_files_pick_files">选择文件</string>
+    <string name="share_files_manage">已选文件</string>
+    <string name="share_files_manage_count">已选文件 · %1$d</string>
+    <string name="share_files_manage_help">还是这个 Link，已配对的 key 不变。文件出现在 /selected。</string>
+    <string name="share_files_manage_new_scope">添加文件后，这个 Link 会打开已选文件。</string>
+    <string name="share_files_manage_empty">还没有文件。</string>
+    <string name="share_files_add_files">添加文件</string>
+    <string name="share_files_remove_file">移除</string>
     <plurals name="share_files_selected_count">
         <item quantity="one">已选 %1$d 个文件</item>
         <item quantity="other">已选 %1$d 个文件</item>

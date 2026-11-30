@@ -79,6 +79,34 @@ class VfsShareStoreTest {
     }
 
     @Test
+    fun selectedFilesStayOnTheSameLink() {
+        val file = File(temp.root, "relay/shares-v3.json")
+        val store = VfsShareStore(file, cipher, clock = { 1_000L })
+        val record =
+            store.newRecord(
+                shareId = "share-1",
+                label = "Rapid Fox",
+                linkId = "link-1",
+                secret = ByteArray(32),
+                scopes = setOf(RelayScope.APP_DATA_ACTIVITY),
+                serverId = "server-1",
+                relayId = "relay-1",
+                canonicalBase = "https://relay.example/relay/v1",
+                deviceId = "device-1",
+                selectedUris = emptyList(),
+            )
+        val added = record.withSelectedUris(listOf(" content://a ", "content://a", "content://b"))
+        assertEquals(record.linkId, added.linkId)
+        assertEquals(record.secretCiphertext, added.secretCiphertext)
+        assertEquals(listOf("content://a", "content://b"), added.selectedUris)
+        assertTrue(RelayScope.USER_SELECTED.wire in added.scopes)
+        val cleared = added.withSelectedUris(emptyList())
+        assertEquals(emptyList<String>(), cleared.selectedUris)
+        assertTrue(RelayScope.USER_SELECTED.wire in cleared.scopes)
+        assertEquals(record.linkId, cleared.linkId)
+    }
+
+    @Test
     fun corruptShareFileFailsClosedAndIsPreserved() {
         val file = File(temp.root, "relay/shares-v3.json")
         file.parentFile.mkdirs()

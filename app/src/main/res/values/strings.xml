@@ -115,6 +115,13 @@
     <string name="share_files_warning_red_short">Can expose credentials, raw files or conversations.</string>
     <string name="share_files_warning_picker_short">Only the files you pick.</string>
     <string name="share_files_pick_files">Pick files</string>
+    <string name="share_files_manage">Selected files</string>
+    <string name="share_files_manage_count">Selected files · %1$d</string>
+    <string name="share_files_manage_help">Same Link and the same paired key. Files show up at /selected.</string>
+    <string name="share_files_manage_new_scope">Adding a file turns on Selected files for this Link.</string>
+    <string name="share_files_manage_empty">No files yet.</string>
+    <string name="share_files_add_files">Add files</string>
+    <string name="share_files_remove_file">Remove</string>
     <plurals name="share_files_selected_count">
         <item quantity="one">%1$d file selected</item>
         <item quantity="other">%1$d files selected</item>

@@ -56,6 +56,21 @@ data class VfsShareRecord(
  * Every pair-state transition bumps pairEpoch exactly once, so a late Relay
  * retry can never roll back a New code or Stop.
  */
+/**
+ * Replace the picked files on an existing Link. The Share Key does not change.
+ * The first file turns on `user.selected`; clearing the list leaves that scope
+ * in place so `/selected` stays a root.
+ */
+fun VfsShareRecord.withSelectedUris(uris: List<String>): VfsShareRecord {
+    val distinct = uris.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+    val nextScopes = concreteScopes.toMutableSet()
+    if (distinct.isNotEmpty()) nextScopes += RelayScope.USER_SELECTED
+    return copy(
+        selectedUris = distinct,
+        scopes = RelayRoots.scopesSorted(nextScopes),
+    )
+}
+
 fun VfsShareRecord.nextPairState(
     state: String,
     pairId: String? = this.pairId,

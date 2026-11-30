@@ -4,7 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
@@ -18,6 +20,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -142,6 +145,8 @@ fun VfsScreen(navController: NavController) {
     var pairingError by remember { mutableStateOf<String?>(null) }
     var refilling by remember { mutableStateOf(false) }
     var revokeShareId by remember { mutableStateOf<String?>(null) }
+    var filesShareId by remember { mutableStateOf<String?>(null) }
+    var pickShareId by remember { mutableStateOf<String?>(null) }
     var tick by remember { mutableLongStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(pairingShareId, shares) {
@@ -192,6 +197,9 @@ fun VfsScreen(navController: NavController) {
 
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            val target = pickShareId
+            pickShareId = null
+            if (uris.isEmpty()) return@rememberLauncherForActivityResult
             uris.forEach { uri ->
                 runCatching {
                     context.contentResolver.takePersistableUriPermission(
@@ -200,7 +208,24 @@ fun VfsScreen(navController: NavController) {
                     )
                 }
             }
-            selectedUris = (selectedUris + uris.map { it.toString() }).distinct()
+            val added = uris.map { it.toString() }
+            if (target == null) {
+                selectedUris = (selectedUris + added).distinct()
+                return@rememberLauncherForActivityResult
+            }
+            scope.launch {
+                busy = true
+                message = null
+                val current =
+                    VfsRelayRuntime.sharesForDisplay()
+                        .firstOrNull { it.shareId == target }
+                        ?.selectedUris
+                        .orEmpty()
+                VfsRelayRuntime
+                    .setSelectedUris(context, target, (current + added).distinct())
+                    .onFailure { message = it.message }
+                busy = false
+            }
         }
 
     val resetCreateForm = {
@@ -287,6 +312,7 @@ fun VfsScreen(navController: NavController) {
                     }
                 },
                 onRevoke = { revokeShareId = share.shareId },
+                onFiles = { filesShareId = share.shareId },
                 enabled = !busy,
             )
         }
@@ -352,7 +378,10 @@ fun VfsScreen(navController: NavController) {
                             if (checked) selectedScopes + relayScope else selectedScopes - relayScope
                     },
                     selectedUris = selectedUris,
-                    onPickFiles = { picker.launch(arrayOf("*/*")) },
+                    onPickFiles = {
+                        pickShareId = null
+                        picker.launch(arrayOf("*/*"))
+                    },
                     onCancel = resetCreateForm,
                     busy = busy,
                     error = message,
@@ -443,6 +472,132 @@ fun VfsScreen(navController: NavController) {
             },
         )
     }
+
+    filesShareId?.let { shareId ->
+        val share = shares.firstOrNull { it.shareId == shareId && it.status != "revoked" }
+        if (share != null) {
+            val filesSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+            ModalBottomSheet(
+                onDismissRequest = { if (!busy) filesShareId = null },
+                sheetState = filesSheetState,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.onSurface,
+            ) {
+                Column(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(horizontal = 16.dp)
+                        .padding(bottom = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.share_files_manage),
+                        style = MaterialTheme.typography.headlineSmall,
+                    )
+                    Text(
+                        text = stringResource(R.string.share_files_manage_help),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (RelayScope.USER_SELECTED.wire !in share.scopes) {
+                        Text(
+                            text = stringResource(R.string.share_files_manage_new_scope),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (share.selectedUris.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.share_files_manage_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 8.dp),
+                        )
+                    }
+                    share.selectedUris.forEach { uri ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Text(
+                                text = selectedFileLabel(context, uri),
+                                style = MaterialTheme.typography.bodyLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        busy = true
+                                        message = null
+                                        VfsRelayRuntime
+                                            .setSelectedUris(
+                                                context,
+                                                shareId,
+                                                share.selectedUris.filter { it != uri },
+                                            )
+                                            .onFailure { message = it.message }
+                                        busy = false
+                                    }
+                                },
+                                enabled = !busy,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                colors =
+                                ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error,
+                                ),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.share_files_remove_file),
+                                    maxLines = 1,
+                                )
+                            }
+                        }
+                    }
+                    Button(
+                        onClick = {
+                            pickShareId = shareId
+                            picker.launch(arrayOf("*/*"))
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.share_files_add_files),
+                            maxLines = 1,
+                        )
+                    }
+                    message?.let {
+                        Text(
+                            it,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun selectedFileLabel(
+    context: Context,
+    uri: String,
+): String {
+    val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return uri
+    val name =
+        runCatching {
+            context.contentResolver
+                .query(parsed, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+        }.getOrNull()
+    return name?.takeIf { it.isNotBlank() } ?: parsed.lastPathSegment ?: uri
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -454,6 +609,7 @@ private fun ShareCard(
     onPairing: () -> Unit,
     onStop: () -> Unit,
     onRevoke: () -> Unit,
+    onFiles: () -> Unit,
     enabled: Boolean,
 ) {
     Card(
@@ -510,6 +666,25 @@ private fun ShareCard(
                 }
             }
             if (share.status != "revoked") {
+                TextButton(
+                    onClick = onFiles,
+                    enabled = enabled,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 0.dp),
+                ) {
+                    Text(
+                        text =
+                            if (share.selectedUris.isEmpty()) {
+                                stringResource(R.string.share_files_manage)
+                            } else {
+                                stringResource(
+                                    R.string.share_files_manage_count,
+                                    share.selectedUris.size,
+                                )
+                            },
+                        maxLines = 1,
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
