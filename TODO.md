@@ -97,9 +97,13 @@
 
 ## 下个会话接手
 
-- 本提交发布 `wonder.BB`（`WONDER_BUILD=BB`）。功能在 `c52f04c2`：
+- 已发布 `wonder.BB`（tag `v1.15.0-alpha.13-wonder.BB`，commit `00cf6cb8`）：
   `get` 走二进制流，发送队列最多两块；Relay 不再按分钟限额。
-  预览 `read` 仍是 16 KiB。Portal `654ba3c` 已部署。真机速率待测。
+  预览 `read` 仍是 16 KiB。功能提交 `c52f04c2`。Portal `654ba3c` 已部署。
+  Test `46409457167`、Release `46410084522`、notify `46411547250` 成功。
+  arm64 APK `SFA-1.15.0-alpha.13-wonder.BB-arm64-v8a.apk`（35,308,626 bytes，
+  sha256 `614c5d9732d9f1baaff1682fb63aaa0f151fb5ab12cb26ae9d4e7b4ba01d1ded`）。
+  真机速率待测。
 - 已发布 `wonder.BA`（tag `v1.15.0-alpha.13-wonder.BA`，commit `289d759a`）：
   Dashboard 与共享通知显示实时上行、下行和累计字节；通知 Stop 暂停当前全部
   Link，进程重启不自行恢复；Show pairing 只恢复那一条。VPN 与 VFS 前台频道
@@ -118,7 +122,11 @@
 
 - wonder.BB（2026-11-30）：`get` 改为二进制流，Relay 不再按分钟限额。
   预览 `read` 仍是 16 KiB。功能提交 `c52f04c2`。Portal `654ba3c`
-  已 `service-install`。真机速率待测。
+  已 `service-install`。tag `v1.15.0-alpha.13-wonder.BB`，commit `00cf6cb8`。
+  Test `46409457167`、Release `46410084522`、notify `46411547250` 成功；
+  arm64 APK `SFA-1.15.0-alpha.13-wonder.BB-arm64-v8a.apk`（35,308,626 bytes，
+  sha256 `614c5d9732d9f1baaff1682fb63aaa0f151fb5ab12cb26ae9d4e7b4ba01d1ded`）。
+  真机速率待测。
 - wonder.BA（2026-11-30）：共享时 Dashboard 卡和系统通知显示实时上行、下行
   和累计字节；通知 Stop 暂停当前全部 Link，进程重启不自行恢复；
   VPN 与 VFS 前台频道不再计入桌面角标。
