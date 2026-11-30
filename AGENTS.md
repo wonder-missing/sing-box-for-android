@@ -45,6 +45,8 @@ below override.
   `GroupsCard(asSheet = true)`); its title/actions row is `MainActivity`'s
   `listHeaderContent`. `Screen.Groups` is a wide-screen `NavigationRail` destination with no
   phone entry; do not treat it as the Groups page in UI discussions.
+- The user's "compact mode" (紧凑模式) means a group that is not expanded: the
+  `GroupDotsGrid` dots under its header. It is not the two-column chip layout.
 
 ## CFG intake (cross-project)
 - The owner may raise CFG requirements or incidents in a WonderSing session. First classify
