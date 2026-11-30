@@ -158,7 +158,7 @@ object VfsRelayRuntime {
             shareStore = shares
             shareRepository = VfsShareRepository(shares)
             serverStore = VfsRelayServerStore(File(base, SERVER_FILE_NAME), cipher)
-            val egress = VfsRelayEgress.create(app)
+            val egress = VfsRelayEgress()
             egressInstance = egress
             provisionerInstance = VfsRelayApiKeyProvisioner(egress.httpClient())
             appContext = app

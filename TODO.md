@@ -32,7 +32,11 @@
   蜂窝、App 保持后台，复测默认 `read` 和 500 KB+ `get`；确认不再出现
   `PROVIDER_TIMEOUT` / `heartbeat_timeout`。本机 `vfsc` 已按同样大小分块，
   在当时的 B7 上读 16 KiB 首帧约 10 秒成功。
-- [ ] **Egress 与真机 Keystore**：VPN on/off、per-app include、规则切换时 `VpnService.protect` 与 DNS 生效；进程死亡/重启后 Share secret 与 Relay API Key 仍可解密；密钥不进日志、通知或导出。
+- [ ] **Egress 真机确认**：Provider 不再绕开 sing-box。VPN 打开且配置把
+  Relay 主机名交给 Tailscale DNS 时，解析结果应是 tailnet 地址，16 KB
+  `read` 不应再停在约 2 KB/s。VPN 关闭时仍走系统网络和 Funnel。
+- [ ] **真机 Keystore**：进程死亡/重启后 Share secret 与 Relay API Key
+  仍可解密；密钥不进日志、通知或导出。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
 - [ ] **`app.data.proxy_groups`**：接全局 group snapshot，恢复为可创建 Scope；root 为
   `/appdata/proxy-groups`；目前新 Link 隐藏该 scope，读取返回 `available:false`，

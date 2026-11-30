@@ -63,7 +63,8 @@
   目前固定 `{"available":false,"groups":[]}`：Conductor group state 在 ViewModel 内，
   没有全局源；v1 已从可创建 scope 中隐藏，旧名 `app.data.groups` 不保留别名。
 - 真实 Keystore 只有编译 + fake cipher JVM 测试；等真机安装后验证。
-- Egress 的 `VpnService.protect`/underlying DNS 只有注入测试；VPN on/off、per-app include、规则切换需真机 E2E。
+- Provider 连接跟随当前 sing-box 配置，不再 `protect` 出隧道。真机仍需确认
+  Relay 主机名解析到 tailnet 地址；VPN 关闭时走系统网络。
 - 重复 JSON 键由 kotlinx 宽松解析；不作为 v1 阻塞。
 - 创建 Link 后 Relay 注册失败会显示在 Link 卡片；重试仍受 Portal 限速约束。
 - 跨 Portal pending Revoke、永久 tombstone、Relay API Key 自动轮换、admin socket 均为 post-v1。

@@ -78,6 +78,10 @@
 **Share 状态**：`waiting`（未生成 code）、`active`（code 有效）、`consumed`（已配对）、`paused`（旧状态，当前 UI 不产生）、`expired`（code 过期）、`revoked`（本地已撤销）。
 
 - **连接生命周期**：有 active Link 时自动连接并保持；最后一个 Link 撤销/删除后关闭 WS，`desiredConnected=false`。没有全局 Connect / Stop；每个 Link 可 Stop；Stop 保留 Share Key，`Show pairing line` 内部恢复。
+- **出口**：Provider 的 WebSocket 和 Relay API Key 的 HTTPS 走 App 进程的
+  默认网络，不调用 `VpnService.protect`，也不绑定物理网卡。VPN 打开时，
+  DNS 和路由按当前 sing-box 配置；Tailscale DNS 把主机名解析成 tailnet
+  地址后，连接走 Tailscale。VPN 关闭时走系统网络，公网 DNS 得到 Funnel 地址。
 - **Code 自然过期** → `expired`；Relay 对同 pairId 返回 `code_expired`，不返回 `share_paused`。
 - **Revoke** → 本地立即拒绝新 pair/读，删除 secret；Relay tombstone 后 CLI 得到 410；失败则下次自动连接重试。
 - **App 重启**：若仍有 active Share，自动重连并重新 `register`、补发 pair 状态；没有 active Share 则不连接。均不重配对。
@@ -126,4 +130,6 @@ FGS、Link 注册/配对/Stop/Revoke、计数与错误码）和最近事件；
 
 ## 8. 明确 deferred（post-v1）
 
-Relay API Key 自动轮换/过期、admin socket、跨 Portal pending Revoke、永久 tombstone、完整 close-code 分类、多 Portal 切换、tailnet egress、远程 Consumer、PFS、SAF 目录、`user.selected` 写操作。参考文档中这些细节保留，但不阻塞 v1。
+Relay API Key 自动轮换/过期、admin socket、跨 Portal pending Revoke、永久 tombstone、
+完整 close-code 分类、多 Portal 切换、单独的 tailnet base URL、远程 Consumer、PFS、
+SAF 目录、`user.selected` 写操作。参考文档中这些细节保留，但不阻塞 v1。
