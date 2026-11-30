@@ -1,6 +1,6 @@
 # Share Key VFS v1 战役板
 
-状态：预览 `read` 仍是 16 KiB 一帧。`get` 在 dev 上改为二进制流，
+状态：预览 `read` 仍是 16 KiB 一帧。`get` 从 BB 起是二进制流，
 Relay 不再按分钟限额。真机速率还没测。合同见
 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见
 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。

@@ -25,10 +25,10 @@
 - [ ] **真机链路验收（Owner-led）**：安装 B8 后新建设备与 Relay API Key、创建 Link、
   `vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、
   离线/Doze 503、自动重连和 `status --probe` 退出码；已知文件 sha256 一致。
-- [ ] **局域网 get 速率（Owner-led）**：预览 `read` 仍是 16 KiB 一帧。
-  `get` 改为二进制流，Relay 不再按分钟限额。家里局域网对
-  `/selected` 里大约 10 MiB 和 35 MiB 的文件测持续速率。
-  协议不再以 16 KiB 停等为上限。若仍远低于百兆每秒，先看手机到
+- [ ] **局域网 get 速率（Owner-led）**：安装 BB 后测。预览 `read` 仍是
+  16 KiB 一帧。`get` 是二进制流，Relay 不再按分钟限额。家里局域网对
+  `/selected` 里大约 10 MiB 和 35 MiB 的文件测持续速率。本机 `vfsc`
+  已是这条流（Portal `654ba3c`）。若仍远低于百兆每秒，先看手机到
   Relay 的路径是不是 Funnel。
 - [ ] **Egress 真机确认**：Provider 不再绕开 sing-box。VPN 打开且配置把
   Relay 主机名交给 Tailscale DNS 时，解析结果应是 tailnet 地址。
@@ -97,6 +97,9 @@
 
 ## 下个会话接手
 
+- 本提交发布 `wonder.BB`（`WONDER_BUILD=BB`）。功能在 `c52f04c2`：
+  `get` 走二进制流，发送队列最多两块；Relay 不再按分钟限额。
+  预览 `read` 仍是 16 KiB。Portal `654ba3c` 已部署。真机速率待测。
 - 已发布 `wonder.BA`（tag `v1.15.0-alpha.13-wonder.BA`，commit `289d759a`）：
   Dashboard 与共享通知显示实时上行、下行和累计字节；通知 Stop 暂停当前全部
   Link，进程重启不自行恢复；Show pairing 只恢复那一条。VPN 与 VFS 前台频道
@@ -113,6 +116,9 @@
 
 ## 最近完成
 
+- wonder.BB（2026-11-30）：`get` 改为二进制流，Relay 不再按分钟限额。
+  预览 `read` 仍是 16 KiB。功能提交 `c52f04c2`。Portal `654ba3c`
+  已 `service-install`。真机速率待测。
 - wonder.BA（2026-11-30）：共享时 Dashboard 卡和系统通知显示实时上行、下行
   和累计字节；通知 Stop 暂停当前全部 Link，进程重启不自行恢复；
   VPN 与 VFS 前台频道不再计入桌面角标。
@@ -134,12 +140,4 @@
   arm64 APK `SFA-1.15.0-alpha.13-wonder.B7-arm64-v8a.apk`（35,298,482 bytes，
   sha256 `b9c14ee457c3d963142ac36c363100753afb1e01777f479703f1b0b1a47770e9`）；
   Portal `9bb7975` `pnpm check` 187 项通过并已 `service-install`。
-- wonder.B6（2026-11-29）：VFS 体验与诊断修正。配对完成态、MIME、随机名字去重、
-  Sparkles 图标；诊断增加 `app_log_entries`/`vfs.event_count`/`vfs.recent_events` 与
-  `request_error` 请求路径；Portal CLI 修复非交互 Node、`read --offset`、probe
-  退出码/短超时、错误提示和 `get --force`。690 JVM 用例绿；e2e 通过；Test
-  `46266855141`、Release `46267214724`、notify `46268105404` 成功；arm64 APK
-  `SFA-1.15.0-alpha.13-wonder.B6-arm64-v8a.apk`（35,297,542 bytes，
-  sha256 `5249af99d2f8c0b6b446e5681b1039b7101a9ef90fd3c8aae02cf8805bfc0a3f`）；
-  Portal `b49d1e3` `pnpm check` 187 项通过并已 `service-install`。
 - 更早版本见 GitHub Releases 和 git history。
