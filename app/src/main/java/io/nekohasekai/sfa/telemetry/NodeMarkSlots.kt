@@ -28,8 +28,9 @@ class NodeMarkSlots {
     fun onNew(id: String, outbound: String) {
         if (id.isEmpty() || outbound.isEmpty()) return
         synchronized(lock) {
-            if (slotByConnection.containsKey(id)) return
+            if (outboundByConnection.containsKey(id)) return
             counts[outbound] = (counts[outbound] ?: 0) + 1
+            outboundByConnection[id] = outbound
             val slots = used.getOrPut(outbound) { BooleanArray(SLOT_COUNT) }
             val start = cursor[outbound] ?: 0
             var slot = -1
@@ -40,24 +41,26 @@ class NodeMarkSlots {
                     break
                 }
             }
+            // A full node still counts the connection, but draws no mark.
             if (slot < 0) return
             slots[slot] = true
             slotByConnection[id] = slot
-            outboundByConnection[id] = outbound
             cursor[outbound] = (slot + 1) % SLOT_COUNT
         }
     }
 
     fun onClosed(id: String) {
         synchronized(lock) {
-            val slot = slotByConnection.remove(id) ?: return
             val outbound = outboundByConnection.remove(id) ?: return
-            used[outbound]?.set(slot, false)
+            slotByConnection.remove(id)?.let { slot ->
+                used[outbound]?.set(slot, false)
+            }
             val remaining = (counts[outbound] ?: 1) - 1
             if (remaining > 0) {
                 counts[outbound] = remaining
             } else {
                 counts.remove(outbound)
+                used.remove(outbound)
             }
         }
     }

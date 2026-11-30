@@ -48,6 +48,32 @@ class NodeMarkSlotsTest {
     }
 
     @Test
+    fun closingADroppedConnectionStillDecrementsCount() {
+        val slots = NodeMarkSlots()
+        repeat(24) { index -> slots.onNew("c$index", "node-a") }
+        slots.onNew("c24", "node-a")
+        assertEquals(25, slots.snapshot().getValue("node-a").count)
+
+        slots.onClosed("c24")
+        val afterDrop = slots.snapshot().getValue("node-a")
+        assertEquals(24, afterDrop.count)
+        assertEquals(fullMask, afterDrop.mask)
+
+        slots.onClosed("c0")
+        val afterSlot = slots.snapshot().getValue("node-a")
+        assertEquals(23, afterSlot.count)
+        assertEquals(fullMask and (1 shl 0).inv(), afterSlot.mask)
+    }
+
+    @Test
+    fun fullyClosedOutboundLeavesSnapshot() {
+        val slots = NodeMarkSlots()
+        slots.onNew("c0", "node-a")
+        slots.onClosed("c0")
+        assertEquals(emptyMap<String, NodeMark>(), slots.snapshot())
+    }
+
+    @Test
     fun outboundsKeepIndependentSlotsAndCursors() {
         val slots = NodeMarkSlots()
         repeat(24) { index -> slots.onNew("a$index", "node-a") }
