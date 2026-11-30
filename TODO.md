@@ -74,6 +74,10 @@
 - [ ] **trace 长 body 与 release 驻留**：单条上限和 release 驻留策略还没定。
   83 上停服后变小已有解释，见 `docs/agent-runtime.md` 问题 3；任务不涉及这项时不要打开。
 - [ ] **URLTest 策略可观测性（已随 A3 发布，待真机验证）**：`outbound_selected` 增加 URLTest 组的 `available`/`total`/`fastest`/`fastest_ms`；选中节点健康状态翻转时记 `urltest_health`（up/down、delay、可用数）；用户点测速记 `urltest_manual`；日志派生的 `urltest_ok/fail` 增加墙上时钟 `ts0`/`ts1`。全部来自已有 Groups 快照和日志，不新增探测；Groups 回调用缓存的 `uploadReady` 跳过关闭状态，事件走后台队列。配置与字段见 [`docs/telemetry-dial.md`](docs/telemetry-dial.md)。待真机验证事件量和「坏节点→切走」时间线。
+    - 2026-11-30 真机验证：21:09:15 选中节点 down → 21:12:34 切走
+      （3m19s，订阅 interval 5m）；dial_attempt / outbound_selected /
+      urltest_health / conn_minute / urltest_manual 均正常落盘。
+      拨号失败只删 history，重选等组自身 tick。
 - [ ] **连接与规则命中可观测性（Conductor 最需要的证据能力）**：最近 N 条连接 + 命中规则 + 最终出站。不是要 CommandClient 新协议：`io.nekohasekai.libbox.Connection` 已有 `rule`/`outbound`/`chain`/`domain`/`processInfo`，`ConnectionsViewModel` 也已用 `ConnectionType.Connections`。缺的是把 `Connections`/`ConnectionEvents` 提升为进程级有界历史，并给 Conductor 一个只读查询工具，按 domain/destination、outbound、rule、package、时间窗筛选 active/closed；保留数量有上限，不写完整日志。隐私和 Remote Control 边界待定。Conductor 2026-11-18 明确表示如果只能加一个能力，要这个；它比截图能力和 `probe_many` repeat 更贴近网络控制面的核心。
 - [ ] **Reasoning 前置阶段**：流式请求用 OkHttp `EventListener` 区分 DNS、TCP、TLS、请求已发出、收到响应头；首字前 turn 状态行显示细分阶段，首字后回到「Receiving response」。新增 `AgentModelChunk.Stage` 和 VM 状态映射；保留 `Waiting for the provider` 作为兜底。77 验收 trace 里有两次 120 秒 `network_timeout`（17:00:53、17:02:54），正好是这条需求的证据。
 - [ ] **77/78 旧 release 正文**：77 是模板，78 是 commit message；79 起已按 tag 注解生成并验证。需要单独编辑旧版本时再动，不影响新版本。
