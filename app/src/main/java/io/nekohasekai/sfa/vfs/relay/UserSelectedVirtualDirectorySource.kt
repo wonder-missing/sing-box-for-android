@@ -4,6 +4,7 @@ import io.nekohasekai.sfa.vfs.VfsEntry
 import io.nekohasekai.sfa.vfs.VfsException
 import io.nekohasekai.sfa.vfs.VfsRead
 import io.nekohasekai.sfa.vfs.VirtualDirectorySource
+import kotlinx.coroutines.CancellationException
 import java.io.Closeable
 import java.security.MessageDigest
 
@@ -120,6 +121,8 @@ class UserSelectedVirtualDirectorySource(
             resolver.read(document.uri, offset, length)
         } catch (_: SelectedPermissionLostException) {
             throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.PERMISSION_LOST, "File permission was lost.")
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: Exception) {
             throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.NOT_FOUND, "The shared file is no longer available.")
         }
@@ -153,6 +156,11 @@ class UserSelectedVirtualDirectorySource(
             }
         } catch (error: VfsException) {
             throw error
+        } catch (e: RelayStreamSendFailed) {
+            // The Relay socket went away; the file itself is still there.
+            throw e
+        } catch (e: CancellationException) {
+            throw e
         } catch (_: SelectedPermissionLostException) {
             throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.PERMISSION_LOST, "File permission was lost.")
         } catch (_: Exception) {

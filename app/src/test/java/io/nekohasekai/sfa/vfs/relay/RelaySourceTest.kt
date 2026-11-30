@@ -11,6 +11,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -308,6 +309,22 @@ class RelaySourceTest {
             assertEquals("picked", String(read.data, Charsets.UTF_8))
             val without = source(setOf(RelayScope.APP_FILES))
             expectCode(RelayInnerError.NOT_FOUND) { without.stat("/selected") }
+        }
+
+    @Test
+    fun selectedTransferPropagatesRelaySendFailure() =
+        runBlocking {
+            prepare()
+            val path = selected.list("selected").single().path
+            val failure = RelayStreamSendFailed()
+            val thrown =
+                try {
+                    selected.transfer(path, 0, 6, 4) { throw failure }
+                    null
+                } catch (error: RelayStreamSendFailed) {
+                    error
+                }
+            assertSame(failure, thrown)
         }
 
     private suspend fun expectCode(

@@ -107,6 +107,7 @@ object VfsRelayRuntime {
     private val nonces = RelayNonceCache()
     private val pendingControls = ConcurrentHashMap<String, CompletableDeferred<Any>>()
     private val linkLocks = ConcurrentHashMap<String, Mutex>()
+    private val streamLocks = ConcurrentHashMap<String, Mutex>()
     private val responseCache = ConcurrentHashMap<String, CachedResponse>()
     private val pairResponseCache = ConcurrentHashMap<String, CachedResponse>()
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
@@ -959,19 +960,25 @@ object VfsRelayRuntime {
             }
     }
 
+    private fun lastInboundAgeMs(): Long =
+        if (lastInboundAt > 0) System.currentTimeMillis() - lastInboundAt else -1L
+
     private fun onSocketGone(
         context: Context,
         code: Int?,
         reason: String,
     ) {
         if (manualClose) return
+        val queued = client?.outboundQueued() ?: -1L
         heartbeatJob?.cancel()
         linkGate.clear()
         client = null
         VfsRelayDiagnostics.record(
             "socket_closed",
             code = code?.toString(),
-            detail = reason.ifBlank { "Connection closed" },
+            detail =
+                "${reason.ifBlank { "Connection closed" }} " +
+                    "last_inbound_ms=${lastInboundAgeMs()} queued=$queued",
         )
         if (code != null && RelayCloseCodes.isPermanent(code)) {
             VfsRelayDiagnostics.record("device_revoked", code = code.toString())
@@ -1067,20 +1074,29 @@ object VfsRelayRuntime {
             sendLinkError(envelope, RelayLinkErrorCode.SHARE_PAUSED, "sharing is stopped")
             return
         }
-        val lock = linkLocks.getOrPut(record.linkId) { Mutex() }
         scope.launch {
-            lock.withLock {
-                val current = latestShare(record.shareId) ?: return@withLock
-                runCatching {
-                    if (envelope.op == "pair") {
-                        handlePairRequest(context, current, envelope)
-                    } else {
-                        handleDataRequest(context, current, envelope)
-                    }
-                }.onFailure { error ->
-                    if (error is CancellationException) throw error
-                    sendLinkError(envelope, RelayLinkErrorCode.AUTH_FAILED, "auth failed")
+            if (envelope.op == "pair") {
+                val lock = linkLocks.getOrPut(record.linkId) { Mutex() }
+                lock.withLock {
+                    val current = latestShare(record.shareId) ?: return@withLock
+                    runCatching { handlePairRequest(context, current, envelope) }
+                        .onFailure { error ->
+                            if (error is CancellationException) throw error
+                            sendLinkError(envelope, RelayLinkErrorCode.AUTH_FAILED, "auth failed")
+                        }
                 }
+            } else {
+                // Data requests only share short-lived concurrent state
+                // (response cache, nonce cache, in-flight set).  A long get
+                // takes the per-Link stream lease inside handleDataRequest, so
+                // stat/list on the same Link no longer wait for the whole
+                // transfer.
+                val current = latestShare(record.shareId) ?: return@launch
+                runCatching { handleDataRequest(context, current, envelope) }
+                    .onFailure { error ->
+                        if (error is CancellationException) throw error
+                        sendLinkError(envelope, RelayLinkErrorCode.AUTH_FAILED, "auth failed")
+                    }
             }
         }
     }
@@ -1316,7 +1332,10 @@ object VfsRelayRuntime {
                     }
             val source = sourceFor(context, record, secret)
             if (inner is RelayInnerRequest.Read && inner.stream) {
-                streamRead(record, envelope, source, shareKey, inner, startedAt)
+                val streamLock = streamLocks.getOrPut(record.linkId) { Mutex() }
+                streamLock.withLock {
+                    streamRead(record, envelope, source, shareKey, inner, startedAt)
+                }
                 return
             }
             val response =
@@ -1572,7 +1591,15 @@ object VfsRelayRuntime {
             } else {
                 sendStreamChunk(envelope, consumerRaw, responseKey, ByteArray(0), seq, last = true, error = false)
             }
-        } catch (_: StreamSendFailed) {
+        } catch (_: RelayStreamSendFailed) {
+            VfsRelayDiagnostics.record(
+                "stream_aborted",
+                linkId = record.linkId,
+                path = inner.path,
+                detail =
+                    "bytes=$plainBytes seq=$seq last_inbound_ms=${lastInboundAgeMs()} " +
+                        "queued=${client?.outboundQueued() ?: -1L}",
+            )
             return
         } catch (error: CancellationException) {
             throw error
@@ -1607,7 +1634,7 @@ object VfsRelayRuntime {
                 last = true,
                 error = true,
             )
-        } catch (_: StreamSendFailed) {
+        } catch (_: RelayStreamSendFailed) {
         }
     }
 
@@ -1646,8 +1673,8 @@ object VfsRelayRuntime {
         while (client?.isOpen() == true && (client?.outboundQueued() ?: 0L) > STREAM_SEND_QUEUE) {
             delay(1)
         }
-        if (client?.isOpen() != true) throw StreamSendFailed()
-        if (!sendBinary(frame)) throw StreamSendFailed()
+        if (client?.isOpen() != true) throw RelayStreamSendFailed()
+        if (!sendBinary(frame)) throw RelayStreamSendFailed()
         yield()
     }
 
@@ -2831,5 +2858,3 @@ object VfsRelayRuntime {
 
 /** Two sealed chunks. The next chunk is sealed while these are still written. */
 private const val STREAM_SEND_QUEUE = RelayWire.STREAM_CHUNK_BYTES.toLong() * 2
-
-private class StreamSendFailed : Exception()
