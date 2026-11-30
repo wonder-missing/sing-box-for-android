@@ -33,6 +33,33 @@ interface VfsRelaySource {
         length: Int,
         etag: String?,
     ): RelayReadResult
+
+    /**
+     * Bulk read used by `get`. Default walks [read], which is capped at one
+     * preview frame. [RelayAbsoluteSource] overrides that cap.
+     */
+    suspend fun transfer(
+        path: String,
+        offset: Long,
+        maxBytes: Long,
+        etag: String?,
+        chunkBytes: Int,
+        emit: suspend (ByteArray) -> Unit,
+    ): Long {
+        var sent = 0L
+        var off = offset
+        while (sent < maxBytes) {
+            val n = minOf(chunkBytes.toLong(), maxBytes - sent).toInt()
+            if (n <= 0) break
+            val part = read(path, off, n, etag)
+            if (part.data.isEmpty()) break
+            emit(part.data)
+            sent += part.data.size
+            off = part.nextOffset
+            if (part.eof) break
+        }
+        return sent
+    }
 }
 
 class RelaySourceException(
@@ -210,6 +237,71 @@ class RelayAbsoluteSource(
             nextOffset = nextOffset,
             eof = read.eof,
         )
+    }
+
+    override suspend fun transfer(
+        path: String,
+        offset: Long,
+        maxBytes: Long,
+        etag: String?,
+        chunkBytes: Int,
+        emit: suspend (ByteArray) -> Unit,
+    ): Long {
+        if (offset < 0 || maxBytes < 0) {
+            throw RelaySourceException(RelayInnerError.BAD_REQUEST, "invalid read range")
+        }
+        val before = stat(path)
+        if (before.isDirectory) {
+            throw RelaySourceException(RelayInnerError.NOT_SUPPORTED, "directories are not readable")
+        }
+        if (offset > before.size) {
+            throw RelaySourceException(RelayInnerError.RANGE_NOT_SATISFIABLE, "offset past end")
+        }
+        if (etag != null && before.etag != null && before.etag != etag) {
+            throw RelaySourceException(RelayInnerError.BAD_REQUEST, "file changed; restat and retry")
+        }
+        val segments = RelayPaths.segments(path)
+        if (segments.isEmpty()) {
+            throw RelaySourceException(RelayInnerError.NOT_SUPPORTED, "directories are not readable")
+        }
+        ensureAllowed(path)
+        val routed = route(segments)
+        if (!routed.readable) {
+            throw RelaySourceException(RelayInnerError.NOT_SUPPORTED, "not readable")
+        }
+        val wanted = minOf(maxBytes, (before.size - offset).coerceAtLeast(0))
+        val chunk = chunkBytes.coerceIn(1, RelayWire.MAX_READ_BYTES)
+        val sent =
+            if (routed.delegate is UserSelectedVirtualDirectorySource) {
+                try {
+                    routed.delegate.transfer(routed.relative, offset, wanted, chunk, emit)
+                } catch (error: VfsException) {
+                    throw mapVfsError(error)
+                }
+            } else {
+                var total = 0L
+                var off = offset
+                while (total < wanted) {
+                    val n = minOf(chunk.toLong(), wanted - total).toInt()
+                    val part =
+                        try {
+                            routed.delegate.read(routed.relative, off, n)
+                        } catch (error: VfsException) {
+                            throw mapVfsError(error)
+                        }
+                    if (part.data.isEmpty()) break
+                    emit(part.data)
+                    total += part.data.size
+                    off += part.data.size
+                    if (part.eof) break
+                }
+                total
+            }
+        val after = stat(path)
+        if (before.etag != null && after.etag != null && before.etag != after.etag) {
+            throw RelaySourceException(RelayInnerError.BAD_REQUEST, "file changed; restat and retry")
+        }
+        return sent
     }
 
     fun roots(): List<String> = RelayRoots.of(scopes)

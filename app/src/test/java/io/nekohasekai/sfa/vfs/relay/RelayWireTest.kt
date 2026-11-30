@@ -8,6 +8,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -154,6 +155,7 @@ class RelayWireTest {
             )
         assertTrue(read is RelayInnerRequest.Read)
         assertEquals(4096, (read as RelayInnerRequest.Read).length)
+        assertFalse(read.stream)
 
         val entry =
             VfsEntry(
@@ -203,11 +205,54 @@ class RelayWireTest {
                 """{"v":1,"type":"read","path":"/x","offset":0,"length":1048577}""".toByteArray(),
             )
         }
+        val streamed =
+            RelayWire.parseInnerRequest(
+                """{"v":1,"type":"read","path":"/selected/a.bin","offset":0,"length":2000000,"stream":true}""".toByteArray(),
+            )
+        assertTrue(streamed is RelayInnerRequest.Read)
+        val streamRead = streamed as RelayInnerRequest.Read
+        assertTrue(streamRead.stream)
+        assertEquals(0, streamRead.length)
+        assertEquals(2_000_000L, streamRead.streamLength)
+        assertThrowsInner(RelayInnerError.BAD_REQUEST) {
+            RelayWire.parseInnerRequest(
+                """{"v":1,"type":"read","path":"/x","offset":0,"length":8589934593,"stream":true}""".toByteArray(),
+            )
+        }
         assertThrowsInner(RelayInnerError.BAD_REQUEST) {
             RelayWire.parseInnerRequest(
                 """{"v":1,"type":"list","path":"/x","limit":10001}""".toByteArray(),
             )
         }
+    }
+
+    @Test
+    fun streamFrameKeepsIdsInTheClear() {
+        val consumer = ByteArray(16) { it.toByte() }
+        val link = ByteArray(16) { (it + 16).toByte() }
+        val req = ByteArray(16) { (it + 32).toByte() }
+        val iv = ByteArray(12) { (it + 48).toByte() }
+        val ct = ByteArray(20) { (it + 60).toByte() }
+        val frame =
+            RelayWire.streamFrame(
+                consumerId = consumer,
+                linkId = link,
+                reqId = req,
+                iv = iv,
+                sequence = 1,
+                last = true,
+                error = true,
+                ciphertext = ct,
+            )
+        assertEquals(RelayWire.STREAM_HEADER_BYTES + ct.size, frame.size)
+        assertEquals(1, frame[0].toInt())
+        assertEquals(RelayWire.STREAM_FLAG_LAST or RelayWire.STREAM_FLAG_ERROR, frame[1].toInt() and 0xff)
+        assertEquals(1, ((frame[2].toInt() and 0xff) shl 24) or ((frame[3].toInt() and 0xff) shl 16) or ((frame[4].toInt() and 0xff) shl 8) or (frame[5].toInt() and 0xff))
+        assertArrayEquals(consumer, frame.copyOfRange(6, 22))
+        assertArrayEquals(link, frame.copyOfRange(22, 38))
+        assertArrayEquals(req, frame.copyOfRange(38, 54))
+        assertArrayEquals(iv, frame.copyOfRange(54, 66))
+        assertArrayEquals(ct, frame.copyOfRange(66, frame.size))
     }
 
     @Test

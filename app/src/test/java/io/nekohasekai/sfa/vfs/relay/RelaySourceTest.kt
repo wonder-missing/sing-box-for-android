@@ -105,6 +105,28 @@ class RelaySourceTest {
     }
 
     @Test
+    fun transferIsNotCappedAtPreviewFrame() =
+        runBlocking {
+            val files = source(setOf(RelayScope.APP_FILES))
+            val payload = ByteArray(20 * 1024) { (it and 0xff).toByte() }
+            File(filesDir, "wide.bin").writeBytes(payload)
+            val out = ArrayList<Byte>(payload.size)
+            val sent =
+                files.transfer(
+                    "/appfiles/wide.bin",
+                    0,
+                    payload.size.toLong(),
+                    null,
+                    RelayWire.STREAM_CHUNK_BYTES,
+                ) { chunk ->
+                    assertTrue(chunk.size > RelayWire.MAX_READ_FRAME_BYTES)
+                    chunk.forEach { out.add(it) }
+                }
+            assertEquals(payload.size.toLong(), sent)
+            assertArrayEquals(payload, out.toByteArray())
+        }
+
+    @Test
     fun absolutePathsAreStrict() =
         runBlocking {
             val files = source(setOf(RelayScope.APP_FILES))

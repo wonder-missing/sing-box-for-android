@@ -80,12 +80,14 @@
 - Pairing Code 16 字符 Crockford base32，大小写不敏感，5 分钟、单次；pair 响应返回 Share Key、scopes 和 roots；CLI 成功持久化 key 后才报告 connected。`pairId = base64url(HKDF-SHA256(codeASCII, salt=linkId_raw, info="wsvfs/pair/id", 16))`；App 与 CLI 各自派生，Relay 只看到公开 pairId。
 - 数据操作：`stat/list/read`；路径绝对、以 `/` 为根、禁止 `.`/`..`/`//`、
   ≤4 KiB；`list` 按 path bytewise 排序，opaque cursor 绑定 link/path/limit，
-  页 ≤1 MiB/10k entries。`read` 请求 ≤1 MiB；Provider 每个响应最多返回
-  16 KiB 文件字节，用 `nextOffset`/`eof` 续读。CLI 的成功 JSON 带
+  页 ≤1 MiB/10k entries。预览 `read` 请求 ≤1 MiB；Provider 每个响应最多
+  返回 16 KiB 文件字节，用 `nextOffset`/`eof` 续读。CLI 的成功 JSON 带
   `maxFrameBytes`（16384）和 `requestedBytes`。`--max-bytes` 大于一帧时
-  仍只返回一帧，`truncated` 为 true。这一帧和心跳共用 WebSocket 发送队列，
-  更大的帧会在 90 秒超时并拆掉连接。`get` 按 16 KiB 分块写临时文件，
-  sha256 校验后 rename。文件在读取过程中变了，返回 `FILE_CHANGED`
+  仍只返回一帧，`truncated` 为 true。这一帧和心跳共用 WebSocket 发送队列。
+  `get` 在同一条连接上发二进制流：一块 256 KiB，发送队列里最多
+  两块，下一块在前一块写出时封好。心跳仍走同一条队列。
+  Relay 不按分钟计算请求次数。
+  文件在读取过程中变了，返回 `FILE_CHANGED`
   （退出码 3，`retryable: true`）；文件还在追加时，重试会再次失败，
   直到写入停下来。
 - P0 向量（HKDF/AAD/AES-GCM/cursor/at-rest）以参考文档附录 A 为 source of truth；Kotlin/Node 必须逐字节复现。

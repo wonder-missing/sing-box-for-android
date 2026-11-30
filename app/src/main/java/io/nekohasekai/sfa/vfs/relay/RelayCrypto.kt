@@ -234,6 +234,26 @@ object RelayAad {
         text("response")
     }
 
+    /** One bulk chunk. Binds the request and the cleartext sequence, not a second timestamp. */
+    fun stream(
+        linkId: ByteArray,
+        reqId: ByteArray,
+        clientNonce: ByteArray,
+        requestTs: Long,
+        requestIv: ByteArray,
+        iv: ByteArray,
+        sequence: Int,
+    ): ByteArray = build("vfs", "stream") {
+        raw(linkId)
+        raw(reqId)
+        raw(clientNonce)
+        timestamp(requestTs)
+        raw(requestIv)
+        raw(iv)
+        text("stream")
+        raw(u32(sequence))
+    }
+
     private fun build(
         op: String,
         @Suppress("UNUSED_PARAMETER") direction: String,

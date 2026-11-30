@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -1311,6 +1312,10 @@ object VfsRelayRuntime {
                         return
                     }
             val source = sourceFor(context, record, secret)
+            if (inner is RelayInnerRequest.Read && inner.stream) {
+                streamRead(record, envelope, source, shareKey, inner, startedAt)
+                return
+            }
             val response =
                 runCatching { dispatch(source, inner) }
                     .getOrElse { error ->
@@ -1341,7 +1346,7 @@ object VfsRelayRuntime {
                     is RelayInnerRequest.Read -> inner.path
                 },
                 startedAt,
-                response.payload.size,
+                response.payload.size.toLong(),
             )
             recordLastUsed(record.shareId)
         } finally {
@@ -1505,7 +1510,7 @@ object VfsRelayRuntime {
         record: VfsShareRecord,
         path: String,
         startedAt: Long,
-        bytes: Int,
+        bytes: Long,
     ) {
         val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
         if (elapsedMs < 5_000) return
@@ -1515,6 +1520,132 @@ object VfsRelayRuntime {
             path = path,
             detail = "elapsed_ms=$elapsedMs bytes=$bytes",
         )
+    }
+
+    /**
+     * One `get`. Holds the last plaintext chunk so a changed file becomes an
+     * error frame instead of a last data frame. Two chunks may sit in the
+     * WebSocket queue so the next chunk is sealed while the previous one is
+     * written. A heartbeat still shares that queue.
+     */
+    private suspend fun streamRead(
+        record: VfsShareRecord,
+        envelope: RelayEnvelope,
+        source: VfsRelaySource,
+        shareKey: ByteArray,
+        inner: RelayInnerRequest.Read,
+        startedAt: Long,
+    ) {
+        val consumerRaw = RelayBase64.decodeUrl(envelope.consumerId)
+        if (consumerRaw == null || consumerRaw.size != 16) {
+            dataError(record, RelayInnerError.BAD_REQUEST, "bad consumer id", inner.path)
+            return
+        }
+        val responseKey = RelayCrypto.responseKey(shareKey, envelope.clientNonceRaw)
+        var seq = 0
+        var held: ByteArray? = null
+        var plainBytes = 0L
+        try {
+            source.transfer(
+                inner.path,
+                inner.offset,
+                inner.streamLength,
+                inner.etag,
+                RelayWire.STREAM_CHUNK_BYTES,
+            ) { chunk ->
+                if (chunk.isEmpty()) return@transfer
+                val prev = held
+                if (prev != null) {
+                    sendStreamChunk(envelope, consumerRaw, responseKey, prev, seq, last = false, error = false)
+                    plainBytes += prev.size
+                    seq++
+                }
+                held = chunk
+            }
+            val last = held
+            if (last != null) {
+                sendStreamChunk(envelope, consumerRaw, responseKey, last, seq, last = true, error = false)
+                plainBytes += last.size
+            } else {
+                sendStreamChunk(envelope, consumerRaw, responseKey, ByteArray(0), seq, last = true, error = false)
+            }
+        } catch (_: StreamSendFailed) {
+            return
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: RelaySourceException) {
+            val message = error.message ?: "provider error"
+            dataError(record, error.code, message, inner.path)
+            sendStreamError(envelope, consumerRaw, responseKey, error.code, message, seq)
+        } catch (error: Exception) {
+            val message = error.message ?: "provider error"
+            dataError(record, RelayInnerError.PROVIDER_ERROR, message, inner.path)
+            sendStreamError(envelope, consumerRaw, responseKey, RelayInnerError.PROVIDER_ERROR, message, seq)
+        }
+        recordSlowRequest(record, inner.path, startedAt, plainBytes)
+        recordLastUsed(record.shareId)
+    }
+
+    private suspend fun sendStreamError(
+        envelope: RelayEnvelope,
+        consumerRaw: ByteArray,
+        responseKey: ByteArray,
+        code: String,
+        message: String,
+        sequence: Int,
+    ) {
+        try {
+            sendStreamChunk(
+                envelope,
+                consumerRaw,
+                responseKey,
+                RelayWire.innerError(code, message),
+                sequence,
+                last = true,
+                error = true,
+            )
+        } catch (_: StreamSendFailed) {
+        }
+    }
+
+    private suspend fun sendStreamChunk(
+        envelope: RelayEnvelope,
+        consumerRaw: ByteArray,
+        responseKey: ByteArray,
+        plain: ByteArray,
+        sequence: Int,
+        last: Boolean,
+        error: Boolean,
+    ) {
+        val iv = RelayCrypto.randomBytes(RelayCrypto.IV_BYTES)
+        val aad =
+            RelayAad.stream(
+                envelope.linkIdRaw,
+                envelope.reqIdRaw,
+                envelope.clientNonceRaw,
+                envelope.ts,
+                envelope.ivRaw,
+                iv,
+                sequence,
+            )
+        val sealed = RelayCrypto.seal(responseKey, plain, aad, iv)
+        val frame =
+            RelayWire.streamFrame(
+                consumerId = consumerRaw,
+                linkId = envelope.linkIdRaw,
+                reqId = envelope.reqIdRaw,
+                iv = iv,
+                sequence = sequence,
+                last = last,
+                error = error,
+                ciphertext = sealed.ciphertext,
+            )
+        while (client?.isOpen() == true && (client?.outboundQueued() ?: 0L) > STREAM_SEND_QUEUE) {
+            delay(1)
+        }
+        if (client?.isOpen() != true) throw StreamSendFailed()
+        if (!sendBinary(frame)) throw StreamSendFailed()
+        yield()
     }
 
     private fun dataError(
@@ -2438,6 +2569,12 @@ object VfsRelayRuntime {
         return sent
     }
 
+    private fun sendBinary(payload: ByteArray): Boolean {
+        val sent = client?.sendBinary(payload) == true
+        if (sent) traffic.addSent(payload.size.toLong())
+        return sent
+    }
+
     private fun connectedState(): VfsRelayState.Connected {
         val sample = traffic.snapshot()
         return VfsRelayState.Connected(
@@ -2632,3 +2769,8 @@ object VfsRelayRuntime {
         val cache: Boolean = true,
     )
 }
+
+/** Two sealed chunks. The next chunk is sealed while these are still written. */
+private const val STREAM_SEND_QUEUE = RelayWire.STREAM_CHUNK_BYTES.toLong() * 2
+
+private class StreamSendFailed : Exception()

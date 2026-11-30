@@ -77,6 +77,12 @@ class RelayCryptoTest {
                 ),
             ),
         )
+        assertEquals(
+            "00000001010000000376667300000010101112131415161718191a1b1c1d1e1f00000010202122232425262728292a2b2c2d2e2f00000020303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f0000000800000199c82cc0000000000c78797a7b7c7d7e7f808182830000000c8485868788898a8b8c8d8e8f0000000673747265616d0000000400000001",
+            RelayBase64.hex(
+                RelayAad.stream(linkId, reqId, clientNonce, ts, dataReqIv, dataRespIv, 1),
+            ),
+        )
     }
 
     @Test

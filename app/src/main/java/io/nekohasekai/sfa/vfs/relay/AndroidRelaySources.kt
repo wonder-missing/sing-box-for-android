@@ -162,6 +162,111 @@ class AndroidSelectedDocumentResolver(
         }
     }
 
+    override fun openTransfer(
+        uri: String,
+        offset: Long,
+    ): SelectedTransfer {
+        val parsed = runCatching { Uri.parse(uri) }.getOrNull()
+            ?: throw SelectedPermissionLostException("Invalid content URI.")
+        val descriptor =
+            try {
+                context.contentResolver.openFileDescriptor(parsed, "r")
+            } catch (_: SecurityException) {
+                throw SelectedPermissionLostException("File permission was lost.")
+            } ?: throw SelectedPermissionLostException("File permission was lost.")
+        val size = descriptor.statSize.takeIf { it >= 0 } ?: 0L
+        if (offset > size) {
+            descriptor.close()
+            throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.RANGE_NOT_SATISFIABLE, "offset past end")
+        }
+        return PfdTransfer(descriptor, offset, size)
+    }
+
+    private inner class PfdTransfer(
+        private val descriptor: ParcelFileDescriptor,
+        private var position: Long,
+        private val size: Long,
+    ) : SelectedTransfer {
+        private var stream: FileInputStream? = null
+        private var fallback = false
+
+        override fun read(max: Int): ByteArray {
+            if (max <= 0 || position >= size) return ByteArray(0)
+            val wanted = minOf(max.toLong(), size - position).toInt()
+            val data = ByteArray(wanted)
+            val n =
+                if (!fallback) {
+                    val direct = preadAt(descriptor, data, position)
+                    if (direct != null) {
+                        direct
+                    } else {
+                        fallback = true
+                        stream = sequential(descriptor, position)
+                        readFully(stream!!, data)
+                    }
+                } else {
+                    readFully(stream!!, data)
+                }
+            if (n <= 0) return ByteArray(0)
+            position += n
+            return if (n == data.size) data else data.copyOf(n)
+        }
+
+        override fun close() {
+            try {
+                stream?.close()
+            } catch (_: Exception) {
+            }
+            try {
+                descriptor.close()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    /** Null when the provider cannot seek. The caller opens one stream and stays there. */
+    private fun preadAt(
+        descriptor: ParcelFileDescriptor,
+        data: ByteArray,
+        offset: Long,
+    ): Int? =
+        runCatching {
+            var total = 0
+            while (total < data.size) {
+                val n = Os.pread(descriptor.fileDescriptor, data, total, data.size - total, offset + total)
+                if (n <= 0) break
+                total += n
+            }
+            total
+        }.getOrNull()
+
+    private fun sequential(
+        descriptor: ParcelFileDescriptor,
+        offset: Long,
+    ): FileInputStream {
+        val input = FileInputStream(descriptor.fileDescriptor)
+        var skipped = 0L
+        while (skipped < offset) {
+            val n = input.skip(offset - skipped)
+            if (n <= 0) break
+            skipped += n
+        }
+        return input
+    }
+
+    private fun readFully(
+        input: FileInputStream,
+        data: ByteArray,
+    ): Int {
+        var read = 0
+        while (read < data.size) {
+            val n = input.read(data, read, data.size - read)
+            if (n <= 0) break
+            read += n
+        }
+        return read
+    }
+
     private fun pread(
         descriptor: ParcelFileDescriptor,
         data: ByteArray,

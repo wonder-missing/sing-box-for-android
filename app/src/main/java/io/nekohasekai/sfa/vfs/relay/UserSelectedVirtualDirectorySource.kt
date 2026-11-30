@@ -4,6 +4,7 @@ import io.nekohasekai.sfa.vfs.VfsEntry
 import io.nekohasekai.sfa.vfs.VfsException
 import io.nekohasekai.sfa.vfs.VfsRead
 import io.nekohasekai.sfa.vfs.VirtualDirectorySource
+import java.io.Closeable
 import java.security.MessageDigest
 
 data class SelectedDocument(
@@ -14,6 +15,11 @@ data class SelectedDocument(
     val mimeType: String?,
 )
 
+/** One open of a picked file. [read] returns the next bytes, or empty at EOF. */
+interface SelectedTransfer : Closeable {
+    fun read(max: Int): ByteArray
+}
+
 interface SelectedDocumentResolver {
     fun documents(uris: List<String>): List<SelectedDocument>
 
@@ -22,6 +28,33 @@ interface SelectedDocumentResolver {
         offset: Long,
         length: Int,
     ): VfsRead
+
+    /**
+     * Default reuses [read], so a preview stays correct. Bulk `get` overrides
+     * this and keeps one descriptor open for the whole transfer.
+     */
+    fun openTransfer(
+        uri: String,
+        offset: Long,
+    ): SelectedTransfer = LoopingSelectedTransfer(this, uri, offset)
+}
+
+private class LoopingSelectedTransfer(
+    private val resolver: SelectedDocumentResolver,
+    private val uri: String,
+    private var offset: Long,
+) : SelectedTransfer {
+    private var eof = false
+
+    override fun read(max: Int): ByteArray {
+        if (eof || max <= 0) return ByteArray(0)
+        val part = resolver.read(uri, offset, max)
+        offset += part.data.size
+        if (part.data.isEmpty() || part.eof) eof = true
+        return part.data
+    }
+
+    override fun close() = Unit
 }
 
 class SelectedPermissionLostException(message: String) : Exception(message)
@@ -85,6 +118,41 @@ class UserSelectedVirtualDirectorySource(
         val document = names[segments[0]] ?: throw notFound()
         return try {
             resolver.read(document.uri, offset, length)
+        } catch (_: SelectedPermissionLostException) {
+            throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.PERMISSION_LOST, "File permission was lost.")
+        } catch (_: Exception) {
+            throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.NOT_FOUND, "The shared file is no longer available.")
+        }
+    }
+
+    /** One descriptor for the whole `get`. [length] is the byte budget, not a preview cap. */
+    suspend fun transfer(
+        path: String,
+        offset: Long,
+        length: Long,
+        chunkBytes: Int,
+        emit: suspend (ByteArray) -> Unit,
+    ): Long {
+        if (offset < 0 || length < 0 || chunkBytes <= 0) {
+            throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.BAD_REQUEST, "Invalid read range.")
+        }
+        val segments = segments(path)
+        if (segments.size != 1) throw notSupported()
+        val document = names[segments[0]] ?: throw notFound()
+        return try {
+            resolver.openTransfer(document.uri, offset).use { input ->
+                var sent = 0L
+                while (sent < length) {
+                    val n = minOf(chunkBytes.toLong(), length - sent).toInt()
+                    val data = input.read(n)
+                    if (data.isEmpty()) break
+                    emit(data)
+                    sent += data.size
+                }
+                sent
+            }
+        } catch (error: VfsException) {
+            throw error
         } catch (_: SelectedPermissionLostException) {
             throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.PERMISSION_LOST, "File permission was lost.")
         } catch (_: Exception) {

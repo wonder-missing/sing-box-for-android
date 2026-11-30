@@ -1,6 +1,10 @@
 # Share Key VFS v1 战役板
 
-状态：B8 已发布（2026-11-30）：单次 read 最多 16 KiB，用 `nextOffset` 续读，避免大帧堵住心跳。B7 的配对态、冗余 ping 移除和 `request_slow` 仍在。合同见 [`vfs-share-key.md`](vfs-share-key.md)，协议细节见 [`vfs-share-key-reference.md`](vfs-share-key-reference.md)。合同与参考冲突时以合同为准。
+状态：预览 `read` 仍是 16 KiB 一帧。`get` 在 dev 上改为二进制流，
+Relay 不再按分钟限额。真机速率还没测。合同见
+[`vfs-share-key.md`](vfs-share-key.md)，协议细节见
+[`vfs-share-key-reference.md`](vfs-share-key-reference.md)。
+合同与参考冲突时以合同为准。
 
 ## 目标与验收
 

@@ -71,6 +71,7 @@ data class RelayEnvelope(
     val clientNonceRaw: ByteArray,
     val ivRaw: ByteArray,
     val ctRaw: ByteArray,
+    val stream: Boolean = false,
 )
 
 sealed interface RelayIncoming {
@@ -122,14 +123,19 @@ object RelayWire {
     const val VERSION: Int = 1
     const val MAX_ENVELOPE_BYTES: Int = 8 * 1024 * 1024
     const val MAX_READ_BYTES: Int = 1024 * 1024
+    const val MAX_STREAM_BYTES: Long = 8L * 1024 * 1024 * 1024
 
     /**
-     * File bytes in one response. Heartbeats share this socket's send queue,
-     * and the relay abandons a response after 90s. 16 KiB stays inside that
-     * budget at the ~1 KB/s path measured on B7; the client continues with
-     * nextOffset.
+     * Preview `read` only. One small JSON frame so a heartbeat can still
+     * share the socket. `get` does not use this cap: it streams raw chunks.
      */
     const val MAX_READ_FRAME_BYTES: Int = 16 * 1024
+
+    /** One binary chunk on a `get` stream. Sized so a single write stays short. */
+    const val STREAM_CHUNK_BYTES: Int = 256 * 1024
+    const val STREAM_HEADER_BYTES: Int = 66
+    const val STREAM_FLAG_LAST: Int = 1
+    const val STREAM_FLAG_ERROR: Int = 2
     const val MAX_LIST_ENTRIES: Int = 10_000
     const val DEFAULT_LIST_LIMIT: Int = 1_000
     const val MAX_LIST_PAGE_BYTES: Int = 1024 * 1024
@@ -256,7 +262,38 @@ object RelayWire {
             clientNonceRaw = nonceRaw,
             ivRaw = ivRaw,
             ctRaw = ctRaw,
+            stream = obj.strictBoolean("stream") == true,
         )
+    }
+
+    /** Cleartext header plus AES-GCM ciphertext. Relay routes on the ids and does not decrypt. */
+    fun streamFrame(
+        consumerId: ByteArray,
+        linkId: ByteArray,
+        reqId: ByteArray,
+        iv: ByteArray,
+        sequence: Int,
+        last: Boolean,
+        error: Boolean,
+        ciphertext: ByteArray,
+    ): ByteArray {
+        require(consumerId.size == 16 && linkId.size == 16 && reqId.size == 16 && iv.size == 12)
+        val out = ByteArray(STREAM_HEADER_BYTES + ciphertext.size)
+        out[0] = VERSION.toByte()
+        var flags = 0
+        if (last) flags = flags or STREAM_FLAG_LAST
+        if (error) flags = flags or STREAM_FLAG_ERROR
+        out[1] = flags.toByte()
+        out[2] = (sequence ushr 24).toByte()
+        out[3] = (sequence ushr 16).toByte()
+        out[4] = (sequence ushr 8).toByte()
+        out[5] = sequence.toByte()
+        consumerId.copyInto(out, 6)
+        linkId.copyInto(out, 22)
+        reqId.copyInto(out, 38)
+        iv.copyInto(out, 54)
+        ciphertext.copyInto(out, STREAM_HEADER_BYTES)
+        return out
     }
 
     fun parseIncoming(text: String): Any? {
@@ -432,10 +469,25 @@ object RelayWire {
                 val offset = obj.strictLong("offset") ?: 0
                 val length = obj.strictLong("length")
                     ?: throw RelayProtocolException(RelayInnerError.BAD_REQUEST, "missing read length")
-                if (offset < 0 || length < 0 || length > MAX_READ_BYTES) {
-                    throw RelayProtocolException(RelayInnerError.BAD_REQUEST, "invalid read range")
+                val stream = obj.strictBoolean("stream") == true
+                if (stream) {
+                    if (offset < 0 || length < 0 || length > MAX_STREAM_BYTES) {
+                        throw RelayProtocolException(RelayInnerError.BAD_REQUEST, "invalid read range")
+                    }
+                    RelayInnerRequest.Read(
+                        path,
+                        offset,
+                        0,
+                        obj.string("etag"),
+                        stream = true,
+                        streamLength = length,
+                    )
+                } else {
+                    if (offset < 0 || length < 0 || length > MAX_READ_BYTES) {
+                        throw RelayProtocolException(RelayInnerError.BAD_REQUEST, "invalid read range")
+                    }
+                    RelayInnerRequest.Read(path, offset, length.toInt(), obj.string("etag"))
                 }
-                RelayInnerRequest.Read(path, offset, length.toInt(), obj.string("etag"))
             }
 
             else -> throw RelayProtocolException(RelayInnerError.BAD_REQUEST, "unknown type")
@@ -616,5 +668,7 @@ sealed interface RelayInnerRequest {    data class Stat(val path: String) : Rela
         val offset: Long,
         val length: Int,
         val etag: String?,
+        val stream: Boolean = false,
+        val streamLength: Long = 0,
     ) : RelayInnerRequest
 }

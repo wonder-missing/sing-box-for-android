@@ -25,15 +25,15 @@
 - [ ] **真机链路验收（Owner-led）**：安装 B8 后新建设备与 Relay API Key、创建 Link、
   `vfsc pair`，验证 list/stat/read/get、Stop/Show pairing/Refill、Revoke、App/Relay 重启、
   离线/Doze 503、自动重连和 `status --probe` 退出码；已知文件 sha256 一致。
-- [ ] **稳定网络大包复测**：B8 把单次 read 封顶在 16 KiB（心跳和文件共用
-  一条发送队列，更大的帧会在 90 秒拆掉连接）。手机静止、Wi-Fi 或满格
-  蜂窝、App 保持后台，复测默认 `read` 和 500 KB+ `get`；确认不再出现
-  `PROVIDER_TIMEOUT` / `heartbeat_timeout`。本机 `vfsc` 已按同样大小分块，
-  在当时的 B7 上读 16 KiB 首帧约 10 秒成功。
+- [ ] **局域网 get 速率（Owner-led）**：预览 `read` 仍是 16 KiB 一帧。
+  `get` 改为二进制流，Relay 不再按分钟限额。家里局域网对
+  `/selected` 里大约 10 MiB 和 35 MiB 的文件测持续速率。
+  协议不再以 16 KiB 停等为上限。若仍远低于百兆每秒，先看手机到
+  Relay 的路径是不是 Funnel。
 - [ ] **Egress 真机确认**：Provider 不再绕开 sing-box。VPN 打开且配置把
-  Relay 主机名交给 Tailscale DNS 时，解析结果应是 tailnet 地址，16 KB
-  `read` 不应再停在约 2 KB/s。VPN 关闭时仍走系统网络和 Funnel。
-  B9 起的 APK 已走 sing-box；BA 在此之上加了流量和 Stop。吞吐和 DNS 仍待真机确认。
+  Relay 主机名交给 Tailscale DNS 时，解析结果应是 tailnet 地址。
+  VPN 关闭时仍走系统网络和 Funnel。B9 起的 APK 已走 sing-box。
+  吞吐见上面的局域网 get。DNS 仍待真机确认。
 - [ ] **流量、通知 Stop、桌面角标真机验收（BA）**：安装 BA 后，Dashboard 的
   VFS 卡和系统通知在共享时显示实时上行/下行（手机发出的是上行）以及累计字节。
   通知 Stop 暂停当前全部 Link、关掉共享通知，进程重启不自己恢复；

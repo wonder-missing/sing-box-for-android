@@ -5,6 +5,7 @@ import okhttp3.Request
 import okhttp3.Response
 import okhttp3.WebSocket
 import okhttp3.WebSocketListener
+import okio.ByteString.Companion.toByteString
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicReference
 
@@ -122,6 +123,10 @@ class VfsRelayClient(
     }
 
     fun send(text: String): Boolean = socket.get()?.send(text) == true
+
+    fun sendBinary(payload: ByteArray): Boolean = socket.get()?.send(payload.toByteString()) == true
+
+    fun outboundQueued(): Long = socket.get()?.queueSize() ?: 0L
 
     fun close(
         code: Int,
