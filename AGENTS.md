@@ -36,9 +36,11 @@ below override.
   `docs/archive/`, and `docs/vfs-cases/`. Current behavior is the code. The living contract is
   the short doc for that feature, such as `docs/vfs-share-key.md` or
   `docs/agent-control-plane.md`.
-- Repo Markdown stays within 94 display columns so a 100-column terminal with Vim line numbers
-  does not wrap. Break at a phrase. Do not split a path, a backtick span, a long URL, a table
-  row, or a fenced command. Continue a list item with 2 spaces; a nested item with 4.
+- Document layout follows the owner's rule, 100 列终端不折行. When writing Markdown or a long
+  explanation, keep the display width ≤ 94 columns so Vim line numbers fit. Break at a phrase.
+  Do not split a path, a backtick span, a long URL, a table row, or a fenced command. Continue
+  a list item with 2 spaces; a nested item with 4. Documents written before this rule stay as
+  they are; apply it to new text and to lines you change.
 - The user's "Groups page" is the Dashboard Groups bottom sheet (`showGroupsSheet`,
   `GroupsCard(asSheet = true)`); its title/actions row is `MainActivity`'s
   `listHeaderContent`. `Screen.Groups` is a wide-screen `NavigationRail` destination with no
@@ -46,13 +48,14 @@ below override.
 
 ## CFG intake (cross-project)
 - The owner may raise CFG requirements or incidents in a WonderSing session. First classify
-  WonderSing / CFG / shared contract and state the acceptance evidence; this session owns
-  clarification and coordination, while CFG code, tests, deploys and releases stay in
+  WonderSing / CFG / shared contract and state the acceptance evidence. This session owns
+  clarification and coordination. CFG code, tests, deploys and releases stay in
   `~/workspace/CFG` under `CFG/AGENTS.md`.
-- Delegate CFG work to a subagent whose brief states the problem and evidence, scope and
-  files, tests, deploy expectation (CFG deploys routine accepted changes unless the brief says
-  hold), what not to touch, and the report: commit SHA, commands/results, deploy/refresh
-  status, open risks. The subagent must read `CFG/AGENTS.md` first and work on `main`.
+- A mention is not a deploy. Delegate CFG work only when this turn asks for the change. The
+  brief states the problem and evidence, scope and files, tests, what not to touch, and the
+  report: commit SHA, commands/results, deploy/refresh status, open risks. Deploy only when
+  this turn says to deploy; otherwise the brief says hold. The subagent reads `CFG/AGENTS.md`
+  first and works on `main`.
 - Never commit CFG files in WonderSing or WonderSing files in CFG. Shared-contract changes
   freeze the wire contract first and verify each side separately.
 - Verify the subagent's claims (git log/status, test output, deploy) before reporting done; a
@@ -84,30 +87,17 @@ below override.
   once. Do not split functional and translation commits into separate merges.
 
 ## Evidence and data pulls
-- Gate before any pull. Name the artifact that can answer the question and confirm the source
-  can contain it. `client_telemetry` / `conductor_tool` is metadata only (tool name, status,
-  timing); it cannot answer Plan-card usability, message text or final-answer questions. Use a
-  transcript (`Plain Transcript`, `diagnostics_export kind=conversation`) or the API trace. If
-  only metadata is available, stop in the first response and ask for the export; do not probe
-  device, VFS, ADB or alternate transports. State the gate in one line: question → required
-  artifact → source coverage → pull or stop.
-- Check coverage before interpreting: retained entries vs summaries, `[body truncated]`
-  markers, request/response sizes, whether the final request and answer are present, and
-  whether a full-turn snapshot exists. Prefer `appfiles/conductor/trace-turns/` for a whole
-  turn; live `api-trace.json` is a bounded recent window.
-- Incomplete data stops the assessment. Report exactly what is missing; do not assess from a
-  partial sample. Narrow the question to what the data supports or ask for a complete export.
-- Coverage is a gate, not the deliverable. Once the data can answer the question, answer it.
-  Do not re-audit completeness or report it as the finding unless completeness is the
-  question. If the owner redirects or interjects, handle the new question first, say what is
-  paused, and record where the original stopped.
+- Name the artifact that can answer the question before pulling. `client_telemetry` /
+  `conductor_tool` is metadata only (tool name, status, timing). Message text and final
+  answers need a transcript (`Plain Transcript`, `diagnostics_export kind=conversation`) or
+  the API trace. Prefer `appfiles/conductor/trace-turns/` for a whole turn.
+- Once the data can answer, answer. Report a missing piece only when it blocks that answer.
+  Do not lead with a coverage audit, and do not stop on a partial sample when a narrower
+  question is already answered. If the owner redirects, handle the new question first.
 - Label evidence. Separate observed facts (trace, code, user reproduction), inferred
-  mechanisms, and subjective assessments. An agent's self-evaluation is opinion, not evidence;
-  state its observational boundary and corroborate factual claims with code, trace or a
-  rendered UI.
-- Boundary first. Put the coverage boundary in the first paragraph. Tool-call analysis may use
-  the final request transcript; reasoning/final-answer analysis needs response bodies. Do not
-  mix them.
+  mechanisms, and subjective assessments. An agent's self-evaluation is opinion, not
+  evidence. Tool-call analysis may use the final request transcript; reasoning and final
+  answers need response bodies.
 
 ## Planning
 - Plans are change plans: files/changes, order, tests and release steps. No time estimates;
@@ -246,10 +236,9 @@ moves/deletes a tag.
 ## Signing & private files
 - Never change signing config, `app/release.keystore`, or GitHub Actions signing secrets. CI
   signs releases.
-- Private area: `~/workspace/CFG/private/` (outside Git, never commit/print):
-  `wondersing-release.jks`, `wondersing-signing.env`, `sfa-telemetry.env`, `ws-secrets/`,
-  `airport-sub.yaml`.
-- Never print tokens, passwords or subscription URLs into logs, commits, issues or chat.
+- Signing material, telemetry environment, and subscription files live outside this repo.
+  Never commit or print them, and never print tokens, passwords or subscription URLs into
+  logs, commits, issues or chat.
 
 ## Open work
 - Track open work in `TODO.md` under 「现在待办」; do not keep a second list here.
