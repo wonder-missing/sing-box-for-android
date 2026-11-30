@@ -1,5 +1,11 @@
 # Conductor Agent 运行时设计
 
+> 历史设计记录，不是现行规格。现行行为以
+> `app/src/main/java/io/nekohasekai/sfa/agent/` 和
+> `app/src/main/java/io/nekohasekai/sfa/conductor/` 的代码为准。
+> 任务不涉及这段历史时不要读本文件。Share Key VFS 的现行合同是
+> [`vfs-share-key.md`](vfs-share-key.md)。
+
 状态：Phase 2a 已随 wonder.27/28/29/30/31/32 实现；Phase 2b 已完成（wonder.36）；wonder.37/38 收真机反馈；wonder.39 拆多 Provider；wonder.40 补中断 turn 收尾与对话文件导出；wonder.41 已发布传输错误边界、审批/批处理、`runtime:event` 中断信封和 A7 app icon。wonder.44 增加 MCP 客户端，见 [`mcp.md`](mcp.md)。wonder.48 起失败 turn 保留 user 并提供 Retry。wonder.49 加固工具超时、MCP 信任、上下文预算、probe_many、select_outbound 和可观测性；wonder.50 完成 P3 清理（trace 内存上限、错误码细分、prompt 字节锁）；wonder.51 修复跨版本会话（失败 user 对账、历史 tool 脱敏、版本边界、trace 摘要持久化），并结构化 tailscale_status、加入 MCP 发现提示和取消代际；wonder.52 增加数据面第一版（工作目录只读、`conductor/` 工作区读写、trace/transcript 导出、Taildrop 发送）；wonder.53 修页面切换取消 turn 和 `search_tools` 空 query 契约；wonder.54 恢复未应答 user；wonder.55 补抖动/性能遥测；wonder.56 修工具搜索的中文/分类召回；wonder.57 补文件工具召回；wonder.58 改为英文工具元数据，补齐文件分页/tail/grep 和用户选文件链路；wonder.59 改用模型 API 的上下文/输出上限，加入上下文百分比与 80% 自动 Compact。wonder.95 把 `network_snapshot` 改成 `system_snapshot` 并调整字段，新增 `file_append`/`file_edit` 和 `http_fetch`；`/tool` 可直接运行 `search_tools` 并提供 Run/Fill 动作。wonder.96 优化 Conductor 消息流（思考窗、工具行、间距、行内代码、逐条用量页脚），并修复草稿恢复和服务重启后的 CommandClient 重连。wonder.98 移除 `http_fetch` 的 `outbound`，新增 `web_search`（DeepSeek Anthropic-compatible 服务端搜索，返回 answer/sources/citations；非 DeepSeek provider 隐藏）和 `wait`（0–10 秒、可取消的等待工具），并把 VFS 后台重连延长到网络恢复。wonder.99 规范化 `web_search` 来源并保留 answer citations，`probe_many` 结束后恢复批次起始选择。wonder.A0 把输入框提示改为 `Ask Conductor`/`You Conduct...`，工具参数支持横向滑动，并把版本标签切到 base-36（A0=100）。
 
 > 2026-11-28：旧 MCP VFS 路径（`VfsConnectTool`、`vfs_link_request`、虚拟目录 provider、VFS 同意卡）已移除；本文中与旧 VFS 相关的历史段落只作记录。当前 Share Key VFS 见 [`vfs-share-key.md`](vfs-share-key.md)。
@@ -1510,6 +1516,8 @@ app/src/test/java/io/nekohasekai/sfa/agent/
 `list_nodes` 同样 `coreRunning=false`、groups 为空。同期 `local_sense` 仍报 `vpnActive=true`、`serviceMode=vpn`；三次查询之间没有自行恢复。升级后的启动事件之后，10:20 的 `list_nodes` 仍报 core 在跑；10:25 手动停/重开后才失败，因此不能把这次失败归到升级恢复路径。
 
 需要分清三种可能：core 进程没起来；core 起来后被杀/OOM；core 在跑但 `CommandClient` 的 gRPC stream 已断且没有重连。现有 trace 只能证明「命令面看不到 core」，不能证明是哪一个。下一步按「服务状态排障」先读 CFG 遥测和 crash/OOM reports，再读核心日志；在 .83 上复现并记录 stop/start 前后 `network_snapshot`、`list_nodes` 的变化。产品侧要补一个「服务已启动但核心不可达」的明确状态和重启入口，不能继续显示成正常的 VPN 已连接。
+
+2026-11-18 后续（wonder.95 复盘，dev 已修，待真机）：数据面当时仍在，`pending.log` 有 tun/router 流量，没有 crash。断的是 Conductor 的 CommandClient。服务重启时页面不在前台，旧 stream 收到 EOF 后没有重连；回到页面时 `wantConnected` 已经是 true，`onServiceState` 直接返回。`CoreConnectionState` 在服务仍 started 但流已断时按 5 秒重试，Conductor 可见期间也会再调用 `onServiceState`。`CoreConnectionStateTest` 覆盖流断重连、重试间隔和服务停/启。待真机确认 stop/start 之后不做操作，core 工具自行恢复。
 
 **问题 2：境内外 DNS 分裂（P2）**
 

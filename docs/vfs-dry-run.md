@@ -5,7 +5,9 @@
 状态：部分验收。wonder.93 真机已验证 `conductor_session` / `all` 的展开和 visibleRoots、`workdir` 覆盖 `conductor/`；P7-4b 于 v2 实测通过。`vfs/` 私有目录排除、`/work` 隔离和只读写入等仍待收尾，其余项按清单继续执行；未列出的项不代表已经验收。
 设计以 `~/workspace/clawdy-portal/docs/agent-oriented-vfs.md` 为准，Portal 契约见 `~/workspace/clawdy-portal/VFS.md`。
 已知缺口：P6e「进程被杀后恢复最后一条 Link」未实现，本轮只记录，不计入通过。
-历史基线：wonder.70 全量工作目录案例（Link v1）见 [`vfs-cases/2026-11-15-wonder70-whole-workspace/`](vfs-cases/2026-11-15-wonder70-whole-workspace/)。Link v2 后另建新案例，不直接拿它判 v2。
+历史基线：wonder.70 全量工作目录案例（Link v1）见 [`vfs-cases/2026-11-15-wonder70-whole-workspace/`](vfs-cases/2026-11-15-wonder70-whole-workspace/)。
+任务不涉及这次采集时不要打开该目录，尤其不要读其中的 `trace.md`。
+Link v2 后另建新案例，不直接拿它判 v2。
 
 ## 0. 前置
 

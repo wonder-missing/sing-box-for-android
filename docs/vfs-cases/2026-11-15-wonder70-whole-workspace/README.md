@@ -113,6 +113,7 @@ App 本地 `file_list` 还能看到 `crash_reports`、`Taildrop`、`tailscale`�
 ## 文件
 
 - `trace.md`：完整 API trace，含 System Prompt 和各轮请求。
+  任务不涉及这次采集时不要打开。
 - `conversation.md`：Conductor 对话导出，含工具调用和最终回答。
 - `system-prompt.md`：本轮完整 System Prompt。
 - `metadata.json`：机器可读的版本、Link、工具序列和基线字段。

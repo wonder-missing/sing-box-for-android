@@ -14,6 +14,7 @@ General working style follows the owner's global working agreement; project-spec
 - Update install path, the system scan prompt, and post-update service restore: [`docs/update-install.md`](docs/update-install.md).
 - `version.properties` is the single version source: `CORE_VERSION`, `WONDER_BUILD`, `GO_VERSION`. `WONDER_BUILD` is a two-character base-36 label (`99` → `A0`, `A9` → `AA`, never `A10`); use the next unused label from [`docs/versioning.md`](docs/versioning.md). `VERSION_CODE`/`VERSION_NAME` are derived in `app/build.gradle.kts`; `WonderVersionTest` guards the update-checker base.
 - Capability scenarios live in [`docs/conductor-scenarios.md`](docs/conductor-scenarios.md). Before removing/merging a tool or changing a tool parameter, check the scenarios that name it and preserve or explicitly retire them.
+- Historical records stay unread unless the task involves them: `docs/agent-runtime.md`, `docs/archive/`, and `docs/vfs-cases/`. Current behavior is the code. The living contract is the short doc for that feature, such as `docs/vfs-share-key.md` or `docs/agent-control-plane.md`.
 - **The user's "Groups page" is the Dashboard Groups bottom sheet** (`showGroupsSheet`, `GroupsCard(asSheet = true)`); its title/actions row is `MainActivity`'s `listHeaderContent`. `Screen.Groups` is a wide-screen `NavigationRail` destination with no phone entry; do not treat it as the Groups page in UI discussions.
 
 ## CFG intake (cross-project)

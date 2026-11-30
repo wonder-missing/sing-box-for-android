@@ -1,6 +1,6 @@
 # WonderSing 待办
 
-只放未完成事项和最近五个版本的索引；更早的完成记录见 GitHub Releases、git history 和 [`docs/agent-runtime.md`](docs/agent-runtime.md)。
+只放未完成事项和最近五个版本的索引；更早的完成记录见 GitHub Releases 和 git history。
 新增一项加到对应优先级；做完就删掉，或在「最近完成」留一行索引。
 
 ## 现在待办
@@ -16,11 +16,9 @@
 - [ ] **上游 2026-11 同步验收**：已一次性合入 `a9e2732`（light theme）、`47aa128`（tonal 容器）、`009bc52`（本地网络权限时机）、`7c0b392`（VPN 文案 typo）、`4c1f0e0` / `c5426af` / `e82e4de`（字符串与翻译）；本地 735 用例和 e2e 已过。待真机 Android 17 确认启动即请求 `ACCESS_LOCAL_NETWORK`，以及 light theme 下 Groups/Settings 可读。
 - [ ] **`conductor/` 旧诊断文件进入新会话**：新会话的 `file_list` 能看到 `vfs-failure-handoff.md`、`session-trace-w84.md`、`session-transcript-w84.md`、`w84-transcript.md` 和 `w82-*`；模型因此直接知道了 84 的事。先定保留/归档规则，或在新会话开始前把这些一次性文件移出工作目录。
 - [ ] **Conductor 进程死亡恢复（剩余）**：进程级 ViewModel 和恢复时的 interrupted 工具卡已落地；进程死亡仍会丢进行中 turn 的 tool 卡片和未完成 assistant。下一步把运行中的 turn 快照持久化，重启后恢复成一条明确的 interrupted turn，不重跑工具。
-- [ ] **服务重启后 core 不可达（83 低端机实测）**：BIRD P50S_PRO / Android 11 上，用户停止并重开 Service 后，`system_snapshot` 连续三次（10:25 / 10:27 / 10:31）返回 `core.reachable=false`、`groupCount=0`、`outboundCount=0`，错误 `groups stream recv: rpc error: code = Unavailable desc = error reading from server: EOF`；同一时刻 `vpnServiceActive=true`、`serviceMode=vpn`，未见自行恢复。下一步：用 Conductor 的文件工具读 crash/OOM reports 和 AppLog，查 CFG `service_start` / `service_stop` / `vpn_session_id`；判断是 core 进程没起来、被杀，还是 `CommandClient` 的 stream 没重连；在 .83 上复现并记录。若 core 真没起来，补一个明确的「服务已启动但核心不可达」状态和重启入口，不能只显示 VPN 已连接。排障见 [`docs/agent-runtime.md`](docs/agent-runtime.md)。
-  - 2026-11-18 复盘（wonder.95，真机 + VFS `all`）：不是 core 死了。23:15:28-35 服务两连 stop/start，`appfiles/command.sock` mtime 23:15:35；23:46 `system_snapshot` 仍 `core.reachable=false`，但 `appfiles/telemetry/pending.log` 有持续 tun/router 流量，`app.log` 无 crash、`CrashReport-Application.log` 0 字节。数据面活着，断的是 Conductor 的 CommandClient 管控通道。
-  - 代码原因：Conductor 是进程级 ViewModel，`CommandClient` 只在其首次连接后保留；服务重启时如果 Conductor 页面不在前台，`ConductorScreen` 的 `LaunchedEffect` 不会调用 `onServiceState`。旧 stream 收到 EOF 后没有重连；回到 Conductor 时 `wantConnected` 已经是 true，`onServiceState` 的 `if (previous == shouldConnect) return` 直接返回，`onConnectionError` 也只把状态置 false。所以会一直显示服务在跑、core 不可达。
-  - 修法：`onServiceState` 在 `shouldConnect && !coreConnected` 时仍调用 `connect()`；Conductor 可见时加约 5 秒健康检查或带退避的重连，不要只依赖 service 状态跳变。修完在真机上验证「服务 stop/start 后不做任何操作，core 工具自行恢复」和「离开 Conductor 期间重启，回来后第一次工具调用已恢复」。
-  - 2026-11-18 已修（dev）：抽出 `CoreConnectionState`，服务仍 started 但 CommandClient 已断时按 5 秒重试重连；Conductor 可见期间每 5 秒调用一次 `onServiceState`。`CoreConnectionStateTest` 覆盖「流断后重连」「重试间隔」「服务停/启」三个场景。待真机验证。
+- [ ] **服务重启后 core 不可达（83，dev 已修，待真机）**：数据面仍在，断的是
+  CommandClient。`CoreConnectionState` 已按 5 秒重试。待真机确认 stop/start 后
+  core 工具自行恢复。复盘在 `docs/agent-runtime.md` 问题 1，任务不涉及这项时不要打开。
 
 ### VFS
 
@@ -69,7 +67,8 @@
 - [ ] **批量确认：预览与分级**：2026-11-19 dev 已实现 `batchId` / `allowBatchApproval` / `batchApprovableRemaining` / `batchToolNames`；同一条 assistant 消息里的安全调用可点 `Run all N safe calls in this response`，只对当前 batch 生效；同时提供 `Allow all safe tools for this turn`，整个 turn 的安全工具不再弹卡；`probe_*`、`select_outbound`、Taildrop 等 `ALWAYS` 工具仍逐次确认；MCP 工具和 `file_delete` 也不进入 bulk，保持单独确认。待真机确认卡片文案和自动通过行为。MCP 工具即使带 `readOnlyHint` 目前仍一律确认，是否自动放行只读 MCP 另定。2026-11-18 A1 实测 16 次 `conductor confirm` 请求（12 次有等待），用户体感几十次。
 - [ ] **工具编排计划（tool_plan / DAG）**：把有依赖的多步调用压成一次提交，支持字段绑定、`when`/`retry`/`fallback`；先只读工具。目标是减少往返和 token。
 - [ ] **对话级 LLM 摘要**：现有只做旧大 tool observation 的确定性压缩；assistant/user 长文本和跨 turn 的语义摘要未做。
-- [ ] **trace 长 body 与 release 驻留**：单条 body 超 200k 截断，旧 body 超 20k 先缩短；`AgentApiTrace` 在 release 默认驻留完整请求/响应，持久化文件按 2.5M 字符封顶。跨重启的完整 body 已解决，剩余的是单条上限和隐私/驻留策略。83 低端机实测 `trace.md` 531,854 → 1,036,124 → 1,038,540 → 931,397 字节，停服重开后下降；总量超过 `MAX_TOTAL_BODY_CHARS = 1_000_000` 后旧 body 被缩到 20k，符合预算行为，不是条目丢失（导出仍为 20 条、`missingBefore=false`）。
+- [ ] **trace 长 body 与 release 驻留**：单条上限和 release 驻留策略还没定。
+  83 上停服后变小已有解释，见 `docs/agent-runtime.md` 问题 3；任务不涉及这项时不要打开。
 - [ ] **URLTest 策略可观测性（已随 A3 发布，待真机验证）**：`outbound_selected` 增加 URLTest 组的 `available`/`total`/`fastest`/`fastest_ms`；选中节点健康状态翻转时记 `urltest_health`（up/down、delay、可用数）；用户点测速记 `urltest_manual`；日志派生的 `urltest_ok/fail` 增加墙上时钟 `ts0`/`ts1`。全部来自已有 Groups 快照和日志，不新增探测；Groups 回调用缓存的 `uploadReady` 跳过关闭状态，事件走后台队列。配置与字段见 [`docs/telemetry-dial.md`](docs/telemetry-dial.md)。待真机验证事件量和「坏节点→切走」时间线。
 - [ ] **连接与规则命中可观测性（Conductor 最需要的证据能力）**：最近 N 条连接 + 命中规则 + 最终出站。不是要 CommandClient 新协议：`io.nekohasekai.libbox.Connection` 已有 `rule`/`outbound`/`chain`/`domain`/`processInfo`，`ConnectionsViewModel` 也已用 `ConnectionType.Connections`。缺的是把 `Connections`/`ConnectionEvents` 提升为进程级有界历史，并给 Conductor 一个只读查询工具，按 domain/destination、outbound、rule、package、时间窗筛选 active/closed；保留数量有上限，不写完整日志。隐私和 Remote Control 边界待定。Conductor 2026-11-18 明确表示如果只能加一个能力，要这个；它比截图能力和 `probe_many` repeat 更贴近网络控制面的核心。
 - [ ] **Reasoning 前置阶段**：流式请求用 OkHttp `EventListener` 区分 DNS、TCP、TLS、请求已发出、收到响应头；首字前 turn 状态行显示细分阶段，首字后回到「Receiving response」。新增 `AgentModelChunk.Stage` 和 VM 状态映射；保留 `Waiting for the provider` 作为兜底。77 验收 trace 里有两次 120 秒 `network_timeout`（17:00:53、17:02:54），正好是这条需求的证据。
@@ -97,24 +96,18 @@
 
 ## 下个会话接手
 
-- 当前已发布 `wonder.B8`（tag `v1.15.0-alpha.13-wonder.B8`，commit `7c775c57`；
-  Test `46346363287`、Release `46346720845`、notify `46347528253`；arm64 APK
-  35,298,486 B，sha256 `138210eafdf94fef3bd0027f1c8d4bcd14f9087be0a694159643a3b532f18825`）。
-  B8 内容：VFS 单次 read 最多返回 16 KiB，用 `nextOffset` 续读。Portal CLI
-  `3fa2f48` 已拷到 `~/.clawdy-portal/lib/vfsc-cli.mjs`（仓库无远端，未做完整
-  `service-install`）。
-- VFS 下一步（owner-led）：装 B8，在静止网络下复测默认 `read` 和 500 KB+
-  `get`，确认不再 `PROVIDER_TIMEOUT` / `heartbeat_timeout`。之后做真机链路验收、
-  VFS UI 整体审计、Egress/Keystore 真机、浸泡；`app.data.proxy_groups` 仍待
-  全局 group snapshot。
-- Conductor 下一步：AF/AE/AD 真机验收、上游 2026-11 同步、`conductor/` 旧诊断文件清理、
-  83 core 不可达取证；详见「现在待办」。
-- 下一版本标签为 `B9`（两位 base-36），算法见 [`docs/versioning.md`](docs/versioning.md)。
-- 本地验证：`./scripts/local-test.sh --offline`（690 用例）、`./scripts/e2e-emulator.sh`；
-  真机/浸泡仍由主人引导。
+- 已发布 `wonder.B9`（tag `v1.15.0-alpha.13-wonder.B9`，commit `402eccb9`）：
+  VFS Relay 走当前 sing-box 配置。`version.properties` 仍是 `B9`。
+- `dev` 的 `59454ad8` 未发版：VFS 实时上下行、通知 Stop、服务通知不占桌面角标，
+  以及 CLI 的 scopes/roots、`FILE_CHANGED`、`maxFrameBytes`、暂停时 `provider=paused`。
+  下一标签是 `BA`。先不打这个标签。
+- 真机仍由主人引导，验收项见「现在待办」。本地验证用 `./scripts/local-test.sh` 和
+  `./scripts/e2e-emulator.sh`。版本算法见 [`docs/versioning.md`](docs/versioning.md)。
 
 ## 最近完成
 
+- wonder.B9（2026-11-30）：VFS Relay 改走当前 sing-box 配置。
+  tag `v1.15.0-alpha.13-wonder.B9`，commit `402eccb9`。
 - wonder.B8（2026-11-30）：VFS 单次 read 最多 16 KiB，避免大帧堵住心跳。
   Test `46346363287`、Release `46346720845`、notify `46347528253` 成功；
   arm64 APK `SFA-1.15.0-alpha.13-wonder.B8-arm64-v8a.apk`（35,298,486 bytes，
@@ -142,8 +135,4 @@
   通过；Test `46252776594`、Release `46253139551`、notify `46253810812` 成功；
   arm64 APK `SFA-1.15.0-alpha.13-wonder.B5-arm64-v8a.apk`（35,296,146 bytes，
   sha256 `4bb13e451033ff7a603851a0a6238505c11e5cf6c52e428c7539a79892956a5f`）。
-- wonder.B4（2026-11-29）：VFS UI 收口：边界文案、New Link 抽屉、必填/随机 Name、
-  Link 卡片配对状态与 Scope chips、可选中文本、配对弹卡即时打开。Test `46242118610`、
-  Release `46242475281`、notify `46243130580` 成功；arm64 APK 35,288,022 bytes，
-  sha256 `4aca2e00f32fbf7ec5602079ab481a790294a3f6f5fd02f6ec4a664c61ad96d7`。
-- 更早版本见 [`docs/agent-runtime.md`](docs/agent-runtime.md)、GitHub Releases 和 git history。
+- 更早版本见 GitHub Releases 和 git history。

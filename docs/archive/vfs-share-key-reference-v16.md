@@ -1,6 +1,8 @@
 # Share Key VFS 参考设计 v16（历史归档）
 
-> 2026-11-28 归档。本文是 v16 评审时的历史设计，含已退役的 hook/MCP 与 Provider key 认证模型，仅供追溯。当前合同见 [`../../vfs-share-key.md`](../../vfs-share-key.md)，当前参考见 [`../../vfs-share-key-reference.md`](../../vfs-share-key-reference.md)。
+> 历史归档。任务不涉及这套已退役的 hook/MCP 与 Provider key
+> 认证设计时不要读。现行合同见 [`../vfs-share-key.md`](../vfs-share-key.md)，
+> 现行参考见 [`../vfs-share-key-reference.md`](../vfs-share-key-reference.md)。
 
 状态：参考文档（基于 v16，2026-11-26）；保留 P0 vectors + 控制帧/inner/cursor golden；未实现。
 相关旧路径：`~/workspace/clawdy-portal/VFS.md`、`~/workspace/clawdy-portal/docs/agent-oriented-vfs.md`、`~/workspace/clawdy-portal/docs/jobs.md`、[`vfs-dry-run.md`](vfs-dry-run.md)、[`vfs-connection-stability.md`](vfs-connection-stability.md)、[`mcp.md`](mcp.md)。本设计通过后按 §3.12 改写或标退役。

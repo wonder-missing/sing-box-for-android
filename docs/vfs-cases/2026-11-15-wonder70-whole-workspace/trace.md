@@ -1,5 +1,8 @@
 # Conductor API trace
 
+> 历史采集。这是 wonder.70 一次会话的 API trace。
+> 任务不涉及这次采集时不要读。案例说明见同目录 `README.md`。
+
 ## System Prompt
 
 - app version: 1.15.0-alpha.13-wonder.70

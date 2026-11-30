@@ -1,6 +1,9 @@
 # Conductor：个人设备控制面（愿景与落地规划）
 
-状态：Phase 1 已完成；Phase 2a 已随 wonder.27/28/29/30/31/32 实现；Phase 2b 已完成（wonder.36）；wonder.44 增加 MCP；wonder.49 完成运行时与工具加固（工具超时、MCP 信任、上下文预算、`probe_many`、`select_outbound`）；wonder.50 完成 P3 清理。设计见 [`agent-runtime.md`](agent-runtime.md)。
+状态：Phase 1 已完成；Phase 2a 已随 wonder.27/28/29/30/31/32 实现；Phase 2b 已完成（wonder.36）；wonder.44 增加 MCP；wonder.49 完成运行时与工具加固（工具超时、MCP 信任、上下文预算、`probe_many`、`select_outbound`）；wonder.50 完成 P3 清理。
+现行行为以 `app/src/main/java/io/nekohasekai/sfa/agent/` 和
+`app/src/main/java/io/nekohasekai/sfa/conductor/` 为准。
+[`agent-runtime.md`](agent-runtime.md) 是历史设计，任务不涉及那段历史时不要读。
 最后更新：2026-11-13
 命名：模块/包名 `conductor`；外层底部导航文案 `Conduct`；Conductor 页面进入沉浸模式，不设页面标题。
 
@@ -70,7 +73,8 @@ Agent 是最终形态；Phase 1 先做 Conductor 命令面板，把能力集和�
   - 异步长任务：`/telemetry-upload`
   - 参数 + 确认：`/probe`
   - UI：`/clear`（`/logs` 可选）
-- 能力注册表：命令和未来 Agent 工具共用一份定义，包含 `name`、`description`、`usage/examples`、参数 schema、权限、`confirmationPolicy`、`allowedUrlParameter`、`execute`；命令/Agent 入口由 `InvocationSource` 区分。字段细节见 [`agent-runtime.md`](agent-runtime.md) 第 6 节。
+- 能力注册表：命令和未来 Agent 工具共用一份定义，包含 `name`、`description`、`usage/examples`、参数 schema、权限、`confirmationPolicy`、`allowedUrlParameter`、`execute`；命令/Agent 入口由 `InvocationSource` 区分。现行字段见 `agent/AgentToolRegistry.kt`。
+  历史字段说明在 [`agent-runtime.md`](agent-runtime.md) 第 6 节，任务不涉及那段设计时不要读。
 - 现有 `AgentToolRegistry` 的校验、确认、sanitizer 复用；Conductor 的命令面板是注册表的 UI，不是另一套执行逻辑。
 
 ## 7. Logs 卡片
@@ -109,10 +113,14 @@ Agent 是最终形态；Phase 1 先做 Conductor 命令面板，把能力集和�
 
 ### 模型与密钥
 
-- Phase 2 运行时细节（消息模型、tool schema、状态机、确认暂停、预算、BYOK）：[`agent-runtime.md`](agent-runtime.md)。
+- Phase 2 运行时的现行行为在 `agent/` 与 `conductor/`。
+  历史设计（消息模型、tool schema、状态机、确认暂停、预算、BYOK）在
+  [`agent-runtime.md`](agent-runtime.md)，任务不涉及那段历史时不要读。
 - Phase 2 首选 DeepSeek：`https://api.deepseek.com`，OpenAI-compatible，模型 `deepseek-v4-flash`（V4.1-Flash-1017，默认值可在 Settings 覆盖）。支持 tool calls / streaming tool_calls；thinking 可按需关闭。
 - 第一版用薄自研运行时，不引入 ADK（Gemini-only，Android 工件 0.1.0）或 Koog（等 Agent 长大再评估）。
-- 密钥不进仓库。已定设备端 BYOK，Android Keystore 加密存储；设置入口和存储细节见 [`agent-runtime.md`](agent-runtime.md) 第 12 节。
+- 密钥不进仓库。已定设备端 BYOK，Android Keystore 加密存储。现行入口在 `agent/` 的
+  API key provider。历史的设置与存储说明在 [`agent-runtime.md`](agent-runtime.md)
+  第 12 节，任务不涉及那段设计时不要读。
 - 性能：Conductor 只在进入页面时初始化；流式输出；历史和工具输出有上限；不常驻大对象。
 
 ### 安全与隐私
@@ -153,7 +161,9 @@ Agent 是最终形态；Phase 1 先做 Conductor 命令面板，把能力集和�
 
 - 接 DeepSeek 模型客户端、单步/多步 tool calling、流式输出、会话历史、密钥存储。Agent/BYOK 仅 API 24+，`otherLegacy` 降级。
 - 复用 Phase 1 的能力注册表；非 `/` 文本进入 Agent。
-- 2b 增加工具目录与路由：静态 `route_call` / `search_tools`、按需 schema、前缀缓存修正。运行时细节见 [`agent-runtime.md`](agent-runtime.md) §7.1。
+- 2b 增加工具目录与路由：静态 `route_call` / `search_tools`、按需 schema、前缀缓存修正。
+  现行实现在 `agent/`。历史说明在 [`agent-runtime.md`](agent-runtime.md) §7.1，
+  任务不涉及那段设计时不要读。
 - wonder.49 增加 `probe_many`（顺序批量）和受控 `select_outbound`（确认、失败回滚）。真正的 probe 并发和 DNS/route 诊断仍缺 libbox API。
 - wonder.44 增加 MCP 客户端：Settings 里添加并打开 Streamable HTTP 服务器，工具进入同一目录。见 [`mcp.md`](mcp.md)。
 - 设备注册表：Tailscale peers/status、在线状态、能力。

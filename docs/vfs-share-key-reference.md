@@ -1,6 +1,7 @@
 # Share Key VFS 参考设计
 
-状态：v1 参考（2026-11-28）。本文件补充线协议、边缘状态与测试向量；**不作为实现门槛**，与 [v1 合同](vfs-share-key.md) 冲突时以合同为准。v16 及更早的认证设计已归档到 [`archive/vfs-share-key-reference-v16.md`](archive/vfs-share-key-reference-v16.md)。
+状态：v1 参考（2026-11-28）。本文件补充线协议、边缘状态与测试向量；**不作为实现门槛**，与 [v1 合同](vfs-share-key.md) 冲突时以合同为准。
+v16 及更早的认证设计在 [`archive/vfs-share-key-reference-v16.md`](archive/vfs-share-key-reference-v16.md)；任务不涉及那套退役设计时不要打开。
 
 ## 1. 认证模型
 
