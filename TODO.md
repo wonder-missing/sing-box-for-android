@@ -33,14 +33,15 @@
 - [ ] **Egress 真机确认**：Provider 不再绕开 sing-box。VPN 打开且配置把
   Relay 主机名交给 Tailscale DNS 时，解析结果应是 tailnet 地址，16 KB
   `read` 不应再停在约 2 KB/s。VPN 关闭时仍走系统网络和 Funnel。
-  B9 的 APK 只有这一项。
-- [ ] **流量、通知 Stop、桌面角标、CLI 契约（dev，未发版）**：Dashboard 的
+  B9 起的 APK 已走 sing-box；BA 在此之上加了流量和 Stop。吞吐和 DNS 仍待真机确认。
+- [ ] **流量、通知 Stop、桌面角标真机验收（BA）**：安装 BA 后，Dashboard 的
   VFS 卡和系统通知在共享时显示实时上行/下行（手机发出的是上行）以及累计字节。
   通知 Stop 暂停当前全部 Link、关掉共享通知，进程重启不自己恢复；
-  对一条 Link 点 Show pairing line 才恢复那一条。服务通知和 VFS 通知
-  不再计入桌面角标。`vfsc links` / `status` 带回 scopes、roots、readOnly；
-  `file changed` 是退出码 3；`read` 带 `maxFrameBytes`；暂停时
-  `status.provider` 为 `paused`。已配对的旧 key 要重新 pair 才有 roots。
+  对一条 Link 点 Show pairing 才恢复那一条。服务通知和 VFS 通知
+  不再计入桌面角标（更新后需进程重启，旧频道自定义会重置）。
+  本机 `vfsc` 已带回 scopes、roots、readOnly，`FILE_CHANGED` 退出码 3，
+  `read` 的 `maxFrameBytes`，暂停时 `status.provider` 为 `paused`。
+  已配对的旧 key 要重新 pair 才有 roots。卡片布局未经带共享会话的模拟器验证。
 - [ ] **真机 Keystore**：进程死亡/重启后 Share secret 与 Relay API Key
   仍可解密；密钥不进日志、通知或导出。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
@@ -96,16 +97,22 @@
 
 ## 下个会话接手
 
+- 本提交发布 `wonder.BA`（`WONDER_BUILD=BA`）。App 变更是 `59454ad8`：
+  Dashboard 与共享通知显示实时上行、下行和累计字节；通知 Stop 暂停当前全部
+  Link，进程重启不自行恢复；Show pairing 只恢复那一条。VPN 与 VFS 前台频道
+  不再计入桌面角标。
+- CLI 的 scopes、roots、`FILE_CHANGED`、`maxFrameBytes`，以及暂停时
+  `provider=paused`，在本机 Portal，不在这个 APK 里。
 - 已发布 `wonder.B9`（tag `v1.15.0-alpha.13-wonder.B9`，commit `402eccb9`）：
-  VFS Relay 走当前 sing-box 配置。`version.properties` 仍是 `B9`。
-- `dev` 的 `59454ad8` 未发版：VFS 实时上下行、通知 Stop、服务通知不占桌面角标，
-  以及 CLI 的 scopes/roots、`FILE_CHANGED`、`maxFrameBytes`、暂停时 `provider=paused`。
-  下一标签是 `BA`。先不打这个标签。
+  VFS Relay 走当前 sing-box 配置。吞吐和 Tailscale DNS 仍待真机确认。
 - 真机仍由主人引导，验收项见「现在待办」。本地验证用 `./scripts/local-test.sh` 和
   `./scripts/e2e-emulator.sh`。版本算法见 [`docs/versioning.md`](docs/versioning.md)。
 
 ## 最近完成
 
+- wonder.BA（2026-11-30）：共享时 Dashboard 卡和系统通知显示实时上行、下行
+  和累计字节；通知 Stop 暂停当前全部 Link，进程重启不自行恢复；
+  VPN 与 VFS 前台频道不再计入桌面角标。
 - wonder.B9（2026-11-30）：VFS Relay 改走当前 sing-box 配置。
   tag `v1.15.0-alpha.13-wonder.B9`，commit `402eccb9`。
 - wonder.B8（2026-11-30）：VFS 单次 read 最多 16 KiB，避免大帧堵住心跳。
@@ -128,11 +135,4 @@
   `SFA-1.15.0-alpha.13-wonder.B6-arm64-v8a.apk`（35,297,542 bytes，
   sha256 `5249af99d2f8c0b6b446e5681b1039b7101a9ef90fd3c8aae02cf8805bfc0a3f`）；
   Portal `b49d1e3` `pnpm check` 187 项通过并已 `service-install`。
-- wonder.B5（2026-11-29）：VFS 自诊断与 Scope 重命名。`app.data.diagnostics` 增加
-  `vfs` 快照，`app.data.diagnostics/vfs-events.jsonl` 与
-  `app.files/diagnostics/` 提供有界事件；`app.data.groups` → `app.data.proxy_groups`，
-  旧名不保留。New Link 下移与文案清理一并发布。688 JVM 用例绿；`e2e-emulator.sh`
-  通过；Test `46252776594`、Release `46253139551`、notify `46253810812` 成功；
-  arm64 APK `SFA-1.15.0-alpha.13-wonder.B5-arm64-v8a.apk`（35,296,146 bytes，
-  sha256 `4bb13e451033ff7a603851a0a6238505c11e5cf6c52e428c7539a79892956a5f`）。
 - 更早版本见 GitHub Releases 和 git history。
