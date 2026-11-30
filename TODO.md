@@ -97,10 +97,13 @@
 
 ## 下个会话接手
 
-- 本提交发布 `wonder.BA`（`WONDER_BUILD=BA`）。App 变更是 `59454ad8`：
+- 已发布 `wonder.BA`（tag `v1.15.0-alpha.13-wonder.BA`，commit `289d759a`）：
   Dashboard 与共享通知显示实时上行、下行和累计字节；通知 Stop 暂停当前全部
   Link，进程重启不自行恢复；Show pairing 只恢复那一条。VPN 与 VFS 前台频道
-  不再计入桌面角标。
+  不再计入桌面角标。Test `46386145158`、Release `46386658474`、
+  notify `46388154790` 成功。arm64 APK
+  `SFA-1.15.0-alpha.13-wonder.BA-arm64-v8a.apk`（35,298,334 bytes，
+  sha256 `632606b01d143f4109ccf970091689f3b658c1a18a81ff713e32ffc55c311143`）。
 - CLI 的 scopes、roots、`FILE_CHANGED`、`maxFrameBytes`，以及暂停时
   `provider=paused`，在本机 Portal，不在这个 APK 里。
 - 已发布 `wonder.B9`（tag `v1.15.0-alpha.13-wonder.B9`，commit `402eccb9`）：
@@ -113,6 +116,10 @@
 - wonder.BA（2026-11-30）：共享时 Dashboard 卡和系统通知显示实时上行、下行
   和累计字节；通知 Stop 暂停当前全部 Link，进程重启不自行恢复；
   VPN 与 VFS 前台频道不再计入桌面角标。
+  tag `v1.15.0-alpha.13-wonder.BA`，commit `289d759a`。
+  Test `46386145158`、Release `46386658474`、notify `46388154790` 成功；
+  arm64 APK `SFA-1.15.0-alpha.13-wonder.BA-arm64-v8a.apk`（35,298,334 bytes，
+  sha256 `632606b01d143f4109ccf970091689f3b658c1a18a81ff713e32ffc55c311143`）。
 - wonder.B9（2026-11-30）：VFS Relay 改走当前 sing-box 配置。
   tag `v1.15.0-alpha.13-wonder.B9`，commit `402eccb9`。
 - wonder.B8（2026-11-30）：VFS 单次 read 最多 16 KiB，避免大帧堵住心跳。
