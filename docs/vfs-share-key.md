@@ -30,7 +30,14 @@
    `Use "$HOME/bin/vfsc" to access my shared files: Link ID=<linkId>, Pair Code=<code>.`
    `pairId` 由 code 与 linkId 用 HKDF 派生，不进入复制文本；code 只显示一次。配对卡片可在 Copy 右侧 Refill：同一 code/pairId 的倒计时加满到 5:00，App 更新 `pairExpiresAt` 并通知 Relay。
 4. Client 运行 `"$HOME/bin/vfsc" --help`，按 help 执行 `vfsc pair --link <linkId> --code <code>`，得到可读 roots；之后 `list/stat/read/get` 不再需要 code。
-5. **连接随 Link 维持**：至少一个 Link 存在时 App 自动连接并保持；最后一个 Link 撤销后自动关闭 WS。没有全局 Connect/Stop。每个 Link 卡片有 **Stop**：Stop 保留 Link 和 Key，拒绝新配对与读取（`LINK_PAUSED`），不影响其他 Link；不显示 Start，`Show pairing line` 会在内部恢复。
+5. **连接随 Link 维持**：至少一个未 Stop 的 Link 存在时 App 自动连接并保持；
+   最后一个 Link 撤销后自动关闭 WS。没有 Dashboard 上的 Connect。
+   每个 Link 卡片有 **Stop**：保留 Link 和 Key，拒绝读取（`LINK_PAUSED`），
+   不影响其他 Link；不显示 Start，`Show pairing line` 会在内部恢复。
+   系统通知里的 **Stop** 暂停当前 Relay 上的全部 Link 并关掉共享通知；
+   Key 保留。进程重启不会自己连上。对其中一个 Link 点
+   `Show pairing line` 才会恢复这一条。通知 Stop 之后、会话重新连上之前，
+   CLI 看到的是 Provider 离线，不是 `LINK_PAUSED`。
 6. **Revoke** = 永久删除 Share；App 删除本地 secret，best-effort 通知 Relay；Relay 收到后写 tombstone，CLI 收到 410 后 `forget`。通知失败时下次自动连接重试，期间 CLI 得到 503。
 7. **New code** = 同一个 Share Key，新 pairId/code；旧 code 失效，不 eject 已配对 CLI。
    已配对 Link 再点 Show pairing 时，UI 保持 `Paired` 并显示 `Paired · code mm:ss`；
@@ -56,7 +63,13 @@
 
 **CLI ↔ Portal**
 
-- 只开本地 Unix socket（0600）；`GET /v1/links` 返回当前 active Links（`linkId/deviceId/createdAt`），供 CLI 对账；`vfsc links` 默认只列当前 Link；不在当前列表中的本地 key 先隐藏并隔离 7 天，仍在列表外才自动删除；`--local` 仅诊断。`POST /v1/request` 返回 202；`GET /v1/response/{consumerId}/{linkId}/{reqId}` 60 秒 long-poll，超时 204。
+- 只开本地 Unix socket（0600）；`GET /v1/links` 返回当前 active Links
+  （`linkId/deviceId/createdAt`），供 CLI 对账；`vfsc links` 默认只列当前
+  Link；不在当前列表中的本地 key 先隐藏并隔离 7 天，仍在列表外才自动删除；
+  `--local` 仅诊断。配对时记下的 `scopes`、`roots`、`readOnly` 会出现在
+  `links` 和 `status` 的每条 Link 上。这次配对之前写入的 key 没有这些字段，
+  省略而不是编造，重新 pair 之后才有。`POST /v1/request` 返回 202；
+  `GET /v1/response/{consumerId}/{linkId}/{reqId}` 60 秒 long-poll，超时 204。
 - 公网 listener 只挂 App 的 `/me`、Provider WS 和 Link 登记，**不挂 Consumer**。本地 Consumer 走 Unix socket 或 loopback，**免 Relay API Key**。
 - 客户端用 `(consumerId,linkId,reqId)` 关联；同一 tuple 变化 nonce/ct 视为冲突。
 
@@ -68,16 +81,25 @@
 - 数据操作：`stat/list/read`；路径绝对、以 `/` 为根、禁止 `.`/`..`/`//`、
   ≤4 KiB；`list` 按 path bytewise 排序，opaque cursor 绑定 link/path/limit，
   页 ≤1 MiB/10k entries。`read` 请求 ≤1 MiB；Provider 每个响应最多返回
-  16 KiB 文件字节，用 `nextOffset`/`eof` 续读。这一帧和心跳共用
-  WebSocket 发送队列，更大的帧会在 90 秒超时并拆掉连接。`get` 按 16 KiB
-  分块写临时文件，sha256 校验后 rename。
+  16 KiB 文件字节，用 `nextOffset`/`eof` 续读。CLI 的成功 JSON 带
+  `maxFrameBytes`（16384）和 `requestedBytes`。`--max-bytes` 大于一帧时
+  仍只返回一帧，`truncated` 为 true。这一帧和心跳共用 WebSocket 发送队列，
+  更大的帧会在 90 秒超时并拆掉连接。`get` 按 16 KiB 分块写临时文件，
+  sha256 校验后 rename。文件在读取过程中变了，返回 `FILE_CHANGED`
+  （退出码 3，`retryable: true`）；文件还在追加时，重试会再次失败，
+  直到写入停下来。
 - P0 向量（HKDF/AAD/AES-GCM/cursor/at-rest）以参考文档附录 A 为 source of truth；Kotlin/Node 必须逐字节复现。
 
 ## 5. 状态与生命周期
 
 **Share 状态**：`waiting`（未生成 code）、`active`（code 有效）、`consumed`（已配对）、`paused`（旧状态，当前 UI 不产生）、`expired`（code 过期）、`revoked`（本地已撤销）。
 
-- **连接生命周期**：有 active Link 时自动连接并保持；最后一个 Link 撤销/删除后关闭 WS，`desiredConnected=false`。没有全局 Connect / Stop；每个 Link 可 Stop；Stop 保留 Share Key，`Show pairing line` 内部恢复。
+- **连接生命周期**：有未 Stop 的 Link 时自动连接并保持；最后一个 Link
+  撤销/删除后关闭 WS，`desiredConnected=false`。没有 Dashboard 上的
+  Connect。每个 Link 可 Stop；Stop 保留 Share Key，`Show pairing line`
+  内部恢复。通知栏 Stop 把当前 Relay 上的 Link 全部标为 stopped、
+  关掉 provider socket，进程启动时不重连。`status --probe` 在
+  `LINK_PAUSED` 时把 `status.provider` 写成 `paused`。
 - **出口**：Provider 的 WebSocket 和 Relay API Key 的 HTTPS 走 App 进程的
   默认网络，不调用 `VpnService.protect`，也不绑定物理网卡。VPN 打开时，
   DNS 和路由按当前 sing-box 配置；Tailscale DNS 把主机名解析成 tailnet
@@ -117,7 +139,7 @@ FGS、Link 注册/配对/Stop/Revoke、计数与错误码）和最近事件；
 
 ## 7. 错误与验收
 
-**用户可见错误**：`NOT_PAIRED`、`CODE_INVALID`、`CODE_EXPIRED`、`CODE_CONSUMED`、`LINK_PAUSED`、`PROVIDER_OFFLINE`、`PAIR_WARMING`、`LINK_UNKNOWN`、`LINK_REVOKED`、`RELAY_UNREACHABLE`、`RATE_LIMITED`、`TOO_LARGE`、`PERMISSION_LOST`、`PATH_NOT_FOUND`、`INVALID_PATH`、`NOT_SUPPORTED`、`BAD_REQUEST`、`PROTOCOL_ERROR`。每个都要给下一步动作；未配对/暂停/撤销不得只报技术错误。
+**用户可见错误**：`NOT_PAIRED`、`CODE_INVALID`、`CODE_EXPIRED`、`CODE_CONSUMED`、`LINK_PAUSED`、`PROVIDER_OFFLINE`、`PAIR_WARMING`、`LINK_UNKNOWN`、`LINK_REVOKED`、`RELAY_UNREACHABLE`、`RATE_LIMITED`、`TOO_LARGE`、`PERMISSION_LOST`、`PATH_NOT_FOUND`、`INVALID_PATH`、`NOT_SUPPORTED`、`BAD_REQUEST`、`FILE_CHANGED`、`PROTOCOL_ERROR`。每个都要给下一步动作；未配对/暂停/撤销不得只报技术错误。`FILE_CHANGED` 是可重试的瞬态错误。
 
 **验收（必须全过）**：
 

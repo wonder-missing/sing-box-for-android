@@ -32,7 +32,8 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
     CommandClient.Handler {
     companion object {
         private const val notificationId = 1
-        private const val notificationChannel = "service"
+        internal const val notificationChannel = "service-quiet"
+        private const val legacyNotificationChannel = "service"
         val flags =
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) PendingIntent.FLAG_IMMUTABLE else 0
 
@@ -83,12 +84,13 @@ class ServiceNotification(private val status: MutableLiveData<Status>, private v
 
     fun show(lastProfileName: String, @StringRes contentTextId: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Application.notification.deleteNotificationChannel(legacyNotificationChannel)
             Application.notification.createNotificationChannel(
                 NotificationChannel(
                     notificationChannel,
                     "Service Notifications",
                     NotificationManager.IMPORTANCE_LOW,
-                ),
+                ).apply { setShowBadge(false) },
             )
         }
         service.startForeground(

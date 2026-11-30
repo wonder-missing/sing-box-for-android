@@ -108,6 +108,15 @@ class RelayRuntimePolicyTest {
     }
 
     @Test
+    fun notificationStopStaysDownUntilALinkIsResumed() {
+        assertFalse(RelayRuntimePolicy.shouldReconnectOnAppStart(desiredConnected = false, activeShares = 2))
+        assertTrue(RelayRuntimePolicy.shouldReconnectOnAppStart(desiredConnected = true, activeShares = 1))
+        assertFalse(RelayRuntimePolicy.shouldReconnectOnAppStart(desiredConnected = true, activeShares = 0))
+        assertFalse(RelayRuntimePolicy.shouldStartSession(0))
+        assertTrue(RelayRuntimePolicy.shouldStartSession(1))
+    }
+
+    @Test
     fun emptySessionCountsOnlyTheCurrentServer() {
         val base =
             VfsShareRecord(

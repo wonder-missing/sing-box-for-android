@@ -35,6 +35,14 @@
 - [ ] **Egress 真机确认**：Provider 不再绕开 sing-box。VPN 打开且配置把
   Relay 主机名交给 Tailscale DNS 时，解析结果应是 tailnet 地址，16 KB
   `read` 不应再停在约 2 KB/s。VPN 关闭时仍走系统网络和 Funnel。
+  B9 的 APK 只有这一项。
+- [ ] **流量、通知 Stop、桌面角标、CLI 契约（dev，未发版）**：Dashboard 的
+  VFS 卡和系统通知在共享时显示实时上行/下行（手机发出的是上行）以及累计字节。
+  通知 Stop 暂停当前全部 Link、关掉共享通知，进程重启不自己恢复；
+  对一条 Link 点 Show pairing line 才恢复那一条。服务通知和 VFS 通知
+  不再计入桌面角标。`vfsc links` / `status` 带回 scopes、roots、readOnly；
+  `file changed` 是退出码 3；`read` 带 `maxFrameBytes`；暂停时
+  `status.provider` 为 `paused`。已配对的旧 key 要重新 pair 才有 roots。
 - [ ] **真机 Keystore**：进程死亡/重启后 Share secret 与 Relay API Key
   仍可解密；密钥不进日志、通知或导出。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。

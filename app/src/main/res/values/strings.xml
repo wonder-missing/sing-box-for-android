@@ -195,10 +195,8 @@
     <string name="vfs_card_no_shares">No Links</string>
     <string name="vfs_configure_server">Configure Relay Server</string>
     <string name="vfs_server_label">Relay: %1$s</string>
-    <plurals name="vfs_serving_traffic">
-        <item quantity="one">Serving %1$d Link · ↑ %2$s</item>
-        <item quantity="other">Serving %1$d Links · ↑ %2$s</item>
-    </plurals>
+    <string name="vfs_traffic_rate">%1$s/s ↑ · %2$s/s ↓</string>
+    <string name="vfs_traffic_total">%1$s ↑ · %2$s ↓</string>
     <string name="vfs_starting">Starting VFS…</string>
     <string name="vfs_check_relay_servers">Check Relay Servers</string>
     <string name="vfs_switch_requires_revoke">Reset or revoke this Relay Server\'s Links before switching or editing it.</string>

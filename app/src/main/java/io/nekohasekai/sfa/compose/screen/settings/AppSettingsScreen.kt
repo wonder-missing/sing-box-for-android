@@ -87,6 +87,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.navigation.NavController
 import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.Application
+import io.nekohasekai.sfa.bg.ServiceNotification
 import io.nekohasekai.sfa.activity.ActivityPreferences
 import io.nekohasekai.sfa.BuildConfig
 import io.nekohasekai.sfa.R
@@ -196,14 +197,16 @@ fun AppSettingsScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         HookStatusClient.refresh()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Application.notification.deleteNotificationChannel("service")
             Application.notification.createNotificationChannel(
                 NotificationChannel(
-                    "service",
+                    ServiceNotification.notificationChannel,
                     "Service Notifications",
                     NotificationManager.IMPORTANCE_LOW,
-                ),
+                ).apply { setShowBadge(false) },
             )
-            val channel = Application.notification.getNotificationChannel("service")
+            val channel =
+                Application.notification.getNotificationChannel(ServiceNotification.notificationChannel)
             notificationEnabled = channel?.importance != NotificationManager.IMPORTANCE_NONE
         } else {
             notificationEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled()
@@ -371,7 +374,7 @@ fun AppSettingsScreen(
                         context.startActivity(
                             Intent(AndroidSettings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).apply {
                                 putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName)
-                                putExtra(AndroidSettings.EXTRA_CHANNEL_ID, "service")
+                                putExtra(AndroidSettings.EXTRA_CHANNEL_ID, ServiceNotification.notificationChannel)
                             },
                         )
                     } else {

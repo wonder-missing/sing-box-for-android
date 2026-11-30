@@ -13,6 +13,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.getSystemService
+import io.nekohasekai.libbox.Libbox
 import io.nekohasekai.sfa.R
 import io.nekohasekai.sfa.compose.MainActivity
 import io.nekohasekai.sfa.vfs.relay.VfsRelayRuntime
@@ -60,6 +61,13 @@ class VfsSharingService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_STOP) {
+            scope.launch {
+                VfsRelayRuntime.stopSharing(applicationContext)
+                stopSelf()
+            }
+            return START_NOT_STICKY
+        }
         if (collectJob == null) {
             collectJob = scope.launch { observe() }
         }
@@ -90,24 +98,42 @@ class VfsSharingService : Service() {
     private fun relayNotificationText(count: Int): String =
         resources.getQuantityString(R.plurals.vfs_relay_notification_text, count, count)
 
+    private fun rateText(state: VfsRelayState.Connected): String =
+        getString(
+            R.string.vfs_traffic_rate,
+            Libbox.formatBytes(state.uplinkBps),
+            Libbox.formatBytes(state.downlinkBps),
+        )
+
+    private fun totalText(state: VfsRelayState.Connected): String =
+        getString(
+            R.string.vfs_traffic_total,
+            Libbox.formatBytes(state.totalBytesSent),
+            Libbox.formatBytes(state.totalBytesReceived),
+        )
+
     private fun publish(state: VfsRelayState) {
         val (text, bigText, subText) =
             when (state) {
                 is VfsRelayState.Connected -> {
                     val activeShares = state.shares.filter { it.status != "stopped" }
-                    val text =
+                    val serving =
                         if (activeShares.isEmpty()) {
                             getString(R.string.vfs_all_links_stopped)
                         } else {
                             relayNotificationText(activeShares.size)
                         }
-                    Triple(
-                        text,
+                    val labels =
                         activeShares
                             .mapNotNull { it.label.takeIf { label -> label.isNotBlank() } }
                             .joinToString(", ")
-                            .ifBlank { text },
-                        null,
+                    Triple(
+                        rateText(state),
+                        listOf(labels, rateText(state), totalText(state))
+                            .filter { it.isNotBlank() }
+                            .joinToString("\n")
+                            .ifBlank { serving },
+                        serving,
                     )
                 }
 
@@ -165,22 +191,38 @@ class VfsSharingService : Service() {
                 pendingIntentFlags(),
             ),
         )
+        .addAction(
+            NotificationCompat.Action.Builder(
+                0,
+                getText(R.string.stop),
+                PendingIntent.getService(
+                    this,
+                    4,
+                    Intent(this, VfsSharingService::class.java).setAction(ACTION_STOP),
+                    pendingIntentFlags(),
+                ),
+            ).build(),
+        )
         .build()
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
-        getSystemService<NotificationManager>()?.createNotificationChannel(
+        val manager = getSystemService<NotificationManager>() ?: return
+        manager.deleteNotificationChannel(LEGACY_CHANNEL)
+        manager.createNotificationChannel(
             NotificationChannel(
                 NOTIFICATION_CHANNEL,
                 getString(R.string.vfs_notification_channel),
                 NotificationManager.IMPORTANCE_LOW,
-            ),
+            ).apply { setShowBadge(false) },
         )
     }
 
     companion object {
         private const val NOTIFICATION_ID = 4
-        private const val NOTIFICATION_CHANNEL = "vfs-sharing"
+        private const val NOTIFICATION_CHANNEL = "vfs-sharing-quiet"
+        private const val LEGACY_CHANNEL = "vfs-sharing"
+        const val ACTION_STOP = "io.nekohasekai.sfa.vfs.STOP_SHARING"
 
         @Volatile
         private var running = false

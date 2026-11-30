@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -51,6 +52,9 @@ sealed interface VfsRelayState {
     data class Connected(
         val shares: List<VfsRelayShareView>,
         val totalBytesSent: Long,
+        val totalBytesReceived: Long,
+        val uplinkBps: Long,
+        val downlinkBps: Long,
     ) : VfsRelayState
 
     data class Backoff(
@@ -107,7 +111,7 @@ object VfsRelayRuntime {
     private val pairLimiter = RelayPairRateLimiter()
     private val sourceCache = ConcurrentHashMap<String, VfsRelaySource>()
     private val activationJobs = ConcurrentHashMap<String, Job>()
-    private val totalBytesSent = AtomicLong(0)
+    private val traffic = VfsTrafficMeter()
     private val dataRequests = AtomicLong(0)
     private val dataErrors = AtomicLong(0)
     private val pairRequests = AtomicLong(0)
@@ -142,6 +146,7 @@ object VfsRelayRuntime {
     @Volatile private var lastInboundAt = 0L
     private var reconnectJob: Job? = null
     private var heartbeatJob: Job? = null
+    private var trafficJob: Job? = null
     private var expiryJobs = ConcurrentHashMap<String, Job>()
     private var reconnectAttempt = 0
 
@@ -208,16 +213,18 @@ object VfsRelayRuntime {
             }.getOrNull() ?: return
         VfsRelayDiagnostics.record(
             "app_start",
-            code = if (RelayRuntimePolicy.shouldServe(activeShares.size)) "serve" else "idle",
+            code =
+                when {
+                    !settings.desiredConnected -> "stopped"
+                    RelayRuntimePolicy.shouldServe(activeShares.size) -> "serve"
+                    else -> "idle"
+                },
         )
-        if (!RelayRuntimePolicy.shouldServe(activeShares.size)) {
-            if (settings.desiredConnected) {
+        if (!RelayRuntimePolicy.shouldReconnectOnAppStart(settings.desiredConnected, activeShares.size)) {
+            if (settings.desiredConnected && !RelayRuntimePolicy.shouldServe(activeShares.size)) {
                 runCatching { serverStore?.update { it.copy(desiredConnected = false) } }
             }
             return
-        }
-        if (!settings.desiredConnected) {
-            serverStore?.update { it.copy(desiredConnected = true) }
         }
         scope.launch {
             runCatching { connectInternal(context.applicationContext, auto = true) }
@@ -386,6 +393,10 @@ object VfsRelayRuntime {
                     } else if (settings.desiredConnected) {
                         serverStore!!.update { it.copy(desiredConnected = false) }
                     }
+                    return@runCatching
+                }
+                val notStopped = activeShares.count { !it.stopped }
+                if (!RelayRuntimePolicy.shouldStartSession(notStopped)) {
                     return@runCatching
                 }
                 if (!settings.desiredConnected) {
@@ -579,8 +590,10 @@ object VfsRelayRuntime {
 
                         override fun onRelayMessage(text: String) {
                             lastInboundAt = System.currentTimeMillis()
+                            traffic.addReceived(text.toByteArray(Charsets.UTF_8).size.toLong())
                             if (generation != clientGeneration) return
                             handleMessage(context, text)
+                            if (_state.value is VfsRelayState.Connected) publishConnected()
                         }
 
                         override fun onRelayClosed(
@@ -896,7 +909,7 @@ object VfsRelayRuntime {
         pendingControls[controlId] = deferred
         try {
             repeat(2) { attempt ->
-                if (client?.send(json) != true) return null
+                if (sendText(json) != true) return null
                 val result = withTimeoutOrNull(timeoutMs) { deferred.await() }
                 if (result != null) return result
                 if (attempt == 0) return@repeat
@@ -912,7 +925,7 @@ object VfsRelayRuntime {
         text: String,
     ) {
         when (val incoming = RelayWire.parseIncoming(text)) {
-            is RelayIncoming.Ping -> client?.send(RelayWire.pong(incoming.id))
+            is RelayIncoming.Ping -> sendText(RelayWire.pong(incoming.id))
             is RelayIncoming.Pong -> lastInboundAt = System.currentTimeMillis()
             is RelayIncoming.Ack -> incoming.controlId?.let { pendingControls[it]?.complete(incoming) }
             is RelayIncoming.ControlError -> incoming.controlId?.let { pendingControls[it]?.complete(incoming) }
@@ -932,7 +945,7 @@ object VfsRelayRuntime {
                 while (generation == clientGeneration && client?.isOpen() == true) {
                     delay(30_000L)
                     if (generation != clientGeneration) return@launch
-                    client?.send(RelayWire.ping(RelayCrypto.randomToken(16)))
+                    sendText(RelayWire.ping(RelayCrypto.randomToken(16)))
                     if (System.currentTimeMillis() - lastInboundAt > 90_000L) {
                         VfsRelayDiagnostics.record("heartbeat_timeout")
                         client?.close(1001, "heartbeat")
@@ -1087,7 +1100,7 @@ object VfsRelayRuntime {
         }
         val cacheKey = "${record.linkId}|$pairId|${envelope.reqId}|${envelope.clientNonce}"
         pairResponseCache[cacheKey]?.takeIf { it.expiresAt > now }?.let {
-            client?.send(it.json)
+            sendText(it.json)
             return
         }
         when (record.pairState) {
@@ -1220,7 +1233,7 @@ object VfsRelayRuntime {
         pairResponseCache[cacheKey] = CachedResponse(responseJson, code.expiresAt)
         codes.remove(record.shareId)
         VfsRelayDiagnostics.record("pair_consumed", linkId = consumed.linkId)
-        client?.send(responseJson)
+        sendText(responseJson)
         sendPairState(consumed)
         publishConnected()
     }
@@ -1236,10 +1249,7 @@ object VfsRelayRuntime {
         val now = System.currentTimeMillis()
         purgeExpiredCaches(now)
         responseCache[cacheKey]?.takeIf { it.expiresAt > now }?.let {
-            if (client?.send(it.json) == true) {
-                totalBytesSent.addAndGet(it.json.toByteArray(Charsets.UTF_8).size.toLong())
-                publishConnected()
-            }
+            if (sendText(it.json)) publishConnected()
             return
         }
         if (!inFlight.add(cacheKey)) {
@@ -1418,10 +1428,7 @@ object VfsRelayRuntime {
             responseCache["${record.linkId}|${envelope.reqId}|${envelope.clientNonce}"] =
                 CachedResponse(text, System.currentTimeMillis() + RESPONSE_CACHE_MS)
         }
-        if (client?.send(text) == true) {
-            totalBytesSent.addAndGet(text.toByteArray(Charsets.UTF_8).size.toLong())
-            publishConnected()
-        }
+        if (sendText(text)) publishConnected()
     }
 
     private fun rejectPairAttempt(
@@ -1455,7 +1462,7 @@ object VfsRelayRuntime {
             code = code,
             detail = message,
         )
-        client?.send(
+        sendText(
             RelayWire.pairError(
                 consumerId = envelope.consumerId,
                 linkId = envelope.linkId,
@@ -1491,7 +1498,7 @@ object VfsRelayRuntime {
             code = code,
             detail = message,
         )
-        client?.send(RelayWire.linkError(envelope.consumerId, envelope.linkId, envelope.reqId, code, message))
+        sendText(RelayWire.linkError(envelope.consumerId, envelope.linkId, envelope.reqId, code, message))
     }
 
     private fun recordSlowRequest(
@@ -1673,26 +1680,29 @@ object VfsRelayRuntime {
         runCatching {
             ensure(context)
             checkStore()
+            val existing =
+                latestShare(shareId)
+                    ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Link no longer exists.", false)
+            if (existing.revokedAt != null) throw RelayProvisionException("SHARE_REVOKED", "This Link was revoked.", false)
+            if (existing.stopped) {
+                repository().update(shareId) { current ->
+                    if (current.revokedAt != null) {
+                        null
+                    } else {
+                        current.copy(stopped = false, lastError = null)
+                    }
+                }
+                publishShares()
+            }
             if (client?.isOpen() != true) {
                 syncServing(context).getOrThrow()
             }
             if (client?.isOpen() != true) {
                 throw RelayProvisionException("NOT_CONNECTED", "VFS could not reach the Relay Server.", false)
             }
-            var record = latestShare(shareId)
+            val record = latestShare(shareId)
                 ?: throw RelayProvisionException("SHARE_NOT_FOUND", "This Link no longer exists.", false)
             if (record.revokedAt != null) throw RelayProvisionException("SHARE_REVOKED", "This Link was revoked.", false)
-            if (record.stopped) {
-                record =
-                    repository().update(shareId) { current ->
-                        if (current.revokedAt != null) {
-                            null
-                        } else {
-                            current.copy(stopped = false, lastError = null)
-                        }
-                    } ?: record
-                publishShares()
-            }
             val ready =
                 if (record.registrationState == VfsShareRecord.STATE_REGISTERED) {
                     record
@@ -1891,6 +1901,11 @@ object VfsRelayRuntime {
         return serverStore?.load()?.desiredConnected == true
     }
 
+    /**
+     * Stop sharing from the notification. Current Links stay on disk with
+     * their keys, reads are refused, and the provider socket closes. Process
+     * start leaves it stopped. Show pairing line resumes that one Link.
+     */
     suspend fun stopSharing(context: Context): Result<Unit> =
         withContext(Dispatchers.IO) { stopSharingResult(context) }
 
@@ -1973,10 +1988,12 @@ object VfsRelayRuntime {
                         if (current.revokedAt != null || current.revokingAt != null) {
                             null
                         } else {
-                            current.nextPairState(
-                                VfsShareRecord.PAIR_PAUSED,
-                                expiresAt = null,
-                            )
+                            current
+                                .copy(stopped = true)
+                                .nextPairState(
+                                    VfsShareRecord.PAIR_PAUSED,
+                                    expiresAt = null,
+                                )
                         }
                     } ?: continue
                 codes.remove(record.shareId)
@@ -1986,6 +2003,7 @@ object VfsRelayRuntime {
             }
             manualClose = true
             heartbeatJob?.cancel()
+            trafficJob?.cancel()
             linkGate.clear()
             responseCache.clear()
             pairResponseCache.clear()
@@ -2209,7 +2227,7 @@ object VfsRelayRuntime {
                         // Best effort: the local key is removed either way, so a
                         // missed tombstone only leaves an unreachable remote Link.
                         val controlId = RelayCrypto.randomToken(16)
-                        client?.send(RelayWire.unregisterControl(controlId, record.linkId, "revoked"))
+                        sendText(RelayWire.unregisterControl(controlId, record.linkId, "revoked"))
                     }
                     codes.remove(record.shareId)
                     expiryJobs.remove(record.shareId)?.cancel()
@@ -2222,7 +2240,7 @@ object VfsRelayRuntime {
                 VfsRelayDiagnostics.record("links_reset", code = server.id)
                 publishShares()
                 if (selected) {
-                    totalBytesSent.set(0)
+                    traffic.reset()
                     stopIfNoCurrentServerShares(context, server.id, server.baseUrl)
                 }
             }
@@ -2256,7 +2274,7 @@ object VfsRelayRuntime {
             pairResponseCache.clear()
             sourceCache.clear()
             revokedLinkIds.clear()
-            totalBytesSent.set(0)
+            traffic.reset()
             dataRequests.set(0)
             dataErrors.set(0)
             pairRequests.set(0)
@@ -2354,7 +2372,8 @@ object VfsRelayRuntime {
                         put("pairing_active", records.count { it.pairState == VfsShareRecord.PAIR_ACTIVE && it.revokedAt == null })
                     },
                 )
-                put("bytes_sent", totalBytesSent.get())
+                put("bytes_sent", traffic.snapshot().bytesSent)
+                put("bytes_received", traffic.snapshot().bytesReceived)
                 put("requests", dataRequests.get())
                 put("request_errors", dataErrors.get())
                 put("pair_requests", pairRequests.get())
@@ -2413,10 +2432,44 @@ object VfsRelayRuntime {
     private fun relayErrorCode(error: Throwable): String =
         (error as? RelayProvisionException)?.code ?: error.javaClass.simpleName
 
+    private fun sendText(text: String): Boolean {
+        val sent = client?.send(text) == true
+        if (sent) traffic.addSent(text.toByteArray(Charsets.UTF_8).size.toLong())
+        return sent
+    }
+
+    private fun connectedState(): VfsRelayState.Connected {
+        val sample = traffic.snapshot()
+        return VfsRelayState.Connected(
+            shares = _shares.value,
+            totalBytesSent = sample.bytesSent,
+            totalBytesReceived = sample.bytesReceived,
+            uplinkBps = sample.uplinkBps,
+            downlinkBps = sample.downlinkBps,
+        )
+    }
+
+    private fun ensureTrafficSampler() {
+        if (trafficJob?.isActive == true) return
+        traffic.openWindow()
+        trafficJob =
+            scope.launch {
+                while (isActive) {
+                    delay(1_000)
+                    if (client?.isOpen() != true) break
+                    traffic.sample()
+                    if (client?.isOpen() == true && _state.value is VfsRelayState.Connected) {
+                        _state.value = connectedState()
+                    }
+                }
+            }
+    }
+
     private fun publishConnected() {
         publishShares()
         if (client?.isOpen() == true) {
-            _state.value = VfsRelayState.Connected(_shares.value, totalBytesSent.get())
+            _state.value = connectedState()
+            ensureTrafficSampler()
         }
     }
 
@@ -2463,7 +2516,7 @@ object VfsRelayRuntime {
             }
         _shares.value = views
         if (_state.value is VfsRelayState.Connected) {
-            _state.value = VfsRelayState.Connected(views, totalBytesSent.get())
+            _state.value = connectedState()
         }
     }
 

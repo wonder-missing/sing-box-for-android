@@ -18,6 +18,18 @@ object RelayRuntimePolicy {
     fun shouldServe(activeShares: Int): Boolean = activeShares > 0
 
     /**
+     * Process start must not undo a notification Stop. A stopped session stays
+     * down until a Link is explicitly resumed.
+     */
+    fun shouldReconnectOnAppStart(
+        desiredConnected: Boolean,
+        activeShares: Int,
+    ): Boolean = desiredConnected && shouldServe(activeShares)
+
+    /** Opening VFS starts a session only when at least one Link is not stopped. */
+    fun shouldStartSession(notStoppedShares: Int): Boolean = notStoppedShares > 0
+
+    /**
      * Revoke must not cancel a reconnect that other Shares still need. Only a
      * successfully tombstoned last Share may stop the session; an offline
      * Revoke with remaining Shares must resume the backoff.

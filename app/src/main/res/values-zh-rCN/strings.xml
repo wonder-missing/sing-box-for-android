@@ -1066,10 +1066,8 @@
     <string name="vfs_card_no_shares">无 Link</string>
     <string name="vfs_configure_server">配置 Relay Server</string>
     <string name="vfs_server_label">Relay：%1$s</string>
-    <plurals name="vfs_serving_traffic">
-        <item quantity="one">正在提供 %1$d 个 Link · ↑ %2$s</item>
-        <item quantity="other">正在提供 %1$d 个 Link · ↑ %2$s</item>
-    </plurals>
+    <string name="vfs_traffic_rate">%1$s/s 上行 · %2$s/s 下行</string>
+    <string name="vfs_traffic_total">累计 %1$s 上行 · %2$s 下行</string>
     <string name="vfs_starting">正在启动 VFS…</string>
     <string name="vfs_check_relay_servers">检查 Relay Server</string>
     <string name="vfs_switch_requires_revoke">切换或编辑前，请先 Reset Links 或撤销该 Relay Server 的 Link。</string>
