@@ -47,12 +47,17 @@
   已配对的旧 key 要重新 pair 才有 roots。卡片布局未经带共享会话的模拟器验证。
 - [ ] **真机 Keystore**：进程死亡/重启后 Share secret 与 Relay API Key
   仍可解密；密钥不进日志、通知或导出。
-- [ ] **BC 报告修复后验证（BD）**：安装 BD + 新 `vfsc` 后复测：大 `get` 期间同 Link
-  `stat`/`list` 应秒回；断流应返回 `STREAM_INTERRUPTED`（exit 3）并自动续传，
-  成功 JSON 带 `streamRetries`/`resumedBytes`；4 次 1006 断流采集
-  `vfs-events.jsonl` 的 `stream_aborted`/`socket_closed`（`last_inbound_ms`/`queued`）
-  与 Portal `provider ws close` code；同内网补 `tailscale status`/`tailscale ping`/
-  `netcheck`，判断 direct/DERP。CLI `--link` 已必选。
+- [ ] **BC 报告修复后验证（BE 已复测，剩受控断流）**：
+  BE 实测大 `get` 期间同 Link / 跨 Link 控制请求 0.625–0.632s
+  （BC 为 90.27s / 9.39s），吞吐 7.8–27.9 MB/s，sha256 与 BC 一致；
+  `--link` 必选、锁屏 60 分钟浸泡、`streamRetries`/`resumedBytes`
+  字段正常；Portal `provider ws` 在测试窗口无 close，Tailscale 为
+  direct（ping 17–23ms）。仍未验证断流路径：需在真机大 `get` 中
+  制造 1006，核对 `STREAM_INTERRUPTED` exit 3、续传 ≤2、sha256、
+  `vfs-events` 的 `stream_aborted`/`socket_closed`，以及断线后不再
+  出现 `not_found`/`PROTOCOL_ERROR`。另：180MB 成功流会触发 5s
+  字节无关的 `request_slow`；70–200ms 控制请求时延需亮屏对照。
+  报告 `~/notes/vfsc-be-retest-report-2026-12-01.md`。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
 - [ ] **`app.data.proxy_groups`**：接全局 group snapshot，恢复为可创建 Scope；root 为
   `/appdata/proxy-groups`；目前新 Link 隐藏该 scope，读取返回 `available:false`，
