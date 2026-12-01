@@ -3,17 +3,17 @@ package io.nekohasekai.sfa.telemetry
 import io.nekohasekai.libbox.ConnectionEvents
 import io.nekohasekai.libbox.Libbox
 
-/** 24 connection marks for one node, in the same order as the Canvas slots. */
+/** 26 connection marks for one node, in the same order as the Canvas tiles. */
 data class NodeMark(
     val mask: Int = 0,
     val count: Int = 0,
 )
 
 /**
- * Stable 24-slot allocation per outbound tag.
+ * Stable 26-slot allocation per outbound tag.
  *
  * A new connection takes the next free slot after the outbound's cursor, so a
- * freed slot is not backfilled until the cursor wraps. When all 24 slots are
+ * freed slot is not backfilled until the cursor wraps. When all 26 slots are
  * busy the connection still counts, but gets no mark. Closing a connection
  * frees only its own slot.
  */
@@ -90,7 +90,7 @@ class NodeMarkSlots {
     }
 
     companion object {
-        const val SLOT_COUNT = 24
+        const val SLOT_COUNT = 26
     }
 }
 

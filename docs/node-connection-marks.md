@@ -4,31 +4,29 @@ The collapsed Groups view engraves connection marks on each node block, so
 the nodes currently carrying traffic are visible without expanding a group.
 One block is one group item; the marks sit directly on that block.
 
+Design rationale and rejected alternatives: [`node-mark-radial.md`](node-mark-radial.md).
+
 ## Where it shows
 
 - Only in `GroupDotsGrid` (the rows of 11dp blocks under a collapsed group).
   Expanded rows and remote-server sessions show no marks.
 - A block keeps its delay color and, when selected, its white center dot.
-  Marks are white strokes on the block's own square.
+  Marks are white arcs on the block's own square.
 
 ## Mark layout
 
-The 24 slots use the approved equal-division layout. Five horizontal lines
-(top edge, three marks, bottom edge) divide the height into four equal
-parts; four vertical lines on each half (edge, two columns, centre) divide
-the width into three equal parts. A mark is 1.8/24 long and 1.1/24 thick of
-the block side and never touches the edge.
+The 26 slots form two concentric tracks, filled clockwise from 12 o'clock:
 
-| Slots | Side | Ring |
-| --- | --- | --- |
-| 1–3 | left | outer |
-| 4–6 | bottom | outer |
-| 7–9 | right | outer |
-| 10–12 | top | outer |
-| 13–15 | left | inner |
-| 16–18 | bottom | inner |
-| 19–21 | right | inner |
-| 22–24 | top | inner |
+| Slots | Track | Radius | Arc length | Pitch |
+| --- | --- | --- | --- | --- |
+| 1-11 | inner | 3.1667dp | 0.85dp | 1.81dp |
+| 12-26 | outer | 4.3333dp | 0.85dp | 1.82dp |
+
+The radii come from the S-B trisection: S is the selected marker's edge
+(2dp), B the top edge midpoint (5.5dp), and the tracks sit at the two
+trisection points (19/6dp and 13/3dp). Arc thickness is 0.5dp; the inner
+edge clears the selected marker and the outer edge clears the block rim by
+0.9167dp on both sides. Arcs use butt caps.
 
 ## Allocation
 
@@ -37,7 +35,7 @@ the block side and never touches the edge.
 - A new connection takes the next free slot after that outbound's cursor.
 - A closed connection frees only its own slot; freed slots are not
   backfilled until the cursor wraps.
-- When all 24 slots are busy the connection still increments `count` but
+- When all 26 slots are busy the connection still increments `count` but
   gets no mark.
 - `reset` runs when the libbox connection stream restarts (`events.reset`),
   on CommandClient disconnect, and on ViewModel clear.
@@ -50,15 +48,16 @@ outbound tags.
 ## Code
 
 - `telemetry/NodeMarkSlots.kt`: allocator, tracker, `NodeMark(mask, count)`.
-- `compose/screen/dashboard/NodeMarkGeometry.kt`: normalized 24-slot
-  geometry; list index and mask bit share the same order.
-- `compose/screen/dashboard/GroupsCard.kt`: `GroupDotsGrid` draws marks.
+- `compose/screen/dashboard/NodeMarkGeometry.kt`: 26 tile descriptors
+  (angle, radius, arc length); list index and mask bit share one order.
+- `compose/screen/dashboard/GroupsCard.kt`: `GroupDotsGrid` draws arcs.
 - `compose/screen/dashboard/groups/GroupsViewModel.kt`: owns the Connections
   CommandClient and exposes `GroupsUiState.marks`.
 
 ## Tests
 
 - `NodeMarkSlotsTest`: fill/drop, no backfill before wrap, wrap reuse,
-  per-outbound independence, duplicate/unknown close, reset.
-- `NodeMarkGeometryTest`: 24 distinct in-bounds slots, 12 horizontal and 12
-  vertical, slot order, mark size.
+  per-outbound independence, duplicate/unknown close, dropped-close count,
+  reset.
+- `NodeMarkGeometryTest`: 26 tiles, 11/15 split, 12 o'clock order, symmetric
+  clearance, arc length/thickness, no overlap within a track.

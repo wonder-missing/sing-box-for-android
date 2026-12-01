@@ -6,64 +6,58 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class NodeMarkGeometryTest {
+    private val innerCount = 11
+    private val outerCount = 15
+    private val innerRadius = 19f / 66f
+    private val outerRadius = 13f / 33f
+
     @Test
-    fun hasOneSlotPerAllocatorSlot() {
-        assertEquals(NodeMarkSlots.SLOT_COUNT, NODE_MARK_LINES.size)
+    fun hasOneTilePerAllocatorSlot() {
+        assertEquals(NodeMarkSlots.SLOT_COUNT, NODE_MARK_TILES.size)
+        assertEquals(26, NODE_MARK_TILES.size)
     }
 
     @Test
-    fun everySlotStaysInsideTheBlock() {
-        NODE_MARK_LINES.forEach { line ->
-            listOf(line.x1, line.x2, line.y1, line.y2).forEach { value ->
-                assertTrue("coordinate $value outside 0..1", value > 0f && value < 1f)
+    fun fillsElevenInnerThenFifteenOuter() {
+        assertEquals(innerCount, NODE_MARK_TILES.count { it.radius == innerRadius })
+        assertEquals(outerCount, NODE_MARK_TILES.count { it.radius == outerRadius })
+        assertEquals(innerRadius, NODE_MARK_TILES[0].radius, 1e-6f)
+        assertEquals(innerRadius, NODE_MARK_TILES[innerCount - 1].radius, 1e-6f)
+        assertEquals(outerRadius, NODE_MARK_TILES[innerCount].radius, 1e-6f)
+    }
+
+    @Test
+    fun bothTracksStartAtTwelveAndAdvanceClockwise() {
+        assertEquals(-90f, NODE_MARK_TILES[0].angle, 1e-4f)
+        assertEquals(-90f, NODE_MARK_TILES[innerCount].angle, 1e-4f)
+        assertEquals(-90f + 360f * 10 / 11, NODE_MARK_TILES[innerCount - 1].angle, 1e-4f)
+        assertEquals(-90f + 360f * 14 / 15, NODE_MARK_TILES[innerCount + outerCount - 1].angle, 1e-4f)
+    }
+
+    @Test
+    fun tilesStayInsideTheBlockWithSymmetricClearance() {
+        val half = NODE_MARK_THICKNESS / 2f
+        val innerGap = innerRadius - half - NODE_MARK_SELECTED_RADIUS
+        val outerGap = 0.5f - outerRadius - half
+        assertEquals(innerGap, outerGap, 1e-4f)
+        assertTrue(innerGap > 0f)
+    }
+
+    @Test
+    fun arcsDoNotTouchWithinATrack() {
+        NODE_MARK_TILES.groupBy { it.radius }.forEach { (_, tiles) ->
+            val pitch = Math.toRadians(360.0 / tiles.size)
+            tiles.forEach { tile ->
+                val sweep = (tile.arcLength / tile.radius).toDouble()
+                assertTrue("sweep $sweep must stay under pitch $pitch", sweep < pitch)
             }
         }
     }
 
     @Test
-    fun slotsAreDistinct() {
-        val midpoints = NODE_MARK_LINES.map {
-            (it.x1 + it.x2) / 2f to (it.y1 + it.y2) / 2f
-        }
-        assertEquals(midpoints.size, midpoints.toSet().size)
-    }
-
-    @Test
-    fun alternatesTwelveHorizontalAndTwelveVertical() {
-        val horizontal = NODE_MARK_LINES.count { it.y1 == it.y2 }
-        val vertical = NODE_MARK_LINES.count { it.x1 == it.x2 }
-        assertEquals(12, horizontal)
-        assertEquals(12, vertical)
-    }
-
-    @Test
-    fun slotOrderStartsAtTheLeftAndGoesClockwise() {
-        assertHorizontal(NODE_MARK_LINES[0], 1f / 6f, 0.25f)
-        assertVertical(NODE_MARK_LINES[3], 0.25f, 5f / 6f)
-        assertHorizontal(NODE_MARK_LINES[6], 5f / 6f, 0.75f)
-        assertVertical(NODE_MARK_LINES[9], 0.75f, 1f / 6f)
-        assertHorizontal(NODE_MARK_LINES[12], 1f / 3f, 0.25f)
-        assertVertical(NODE_MARK_LINES[15], 0.25f, 2f / 3f)
-        assertHorizontal(NODE_MARK_LINES[18], 2f / 3f, 0.75f)
-        assertVertical(NODE_MARK_LINES[21], 0.75f, 1f / 3f)
-    }
-
-    @Test
-    fun markLengthAndThicknessMatchTheApprovedGeometry() {
-        val mark = NODE_MARK_LINES[0]
-        assertEquals(2f * NODE_MARK_HALF_LENGTH, mark.x2 - mark.x1, 1e-6f)
-        assertEquals(1.1f / 24f, NODE_MARK_THICKNESS, 1e-6f)
-    }
-
-    private fun assertHorizontal(line: NodeMarkLine, x: Float, y: Float) {
-        assertEquals(y, line.y1, 1e-6f)
-        assertEquals(y, line.y2, 1e-6f)
-        assertEquals(x, (line.x1 + line.x2) / 2f, 1e-6f)
-    }
-
-    private fun assertVertical(line: NodeMarkLine, x: Float, y: Float) {
-        assertEquals(x, line.x1, 1e-6f)
-        assertEquals(x, line.x2, 1e-6f)
-        assertEquals(y, (line.y1 + line.y2) / 2f, 1e-6f)
+    fun arcLengthAndThicknessMatchTheApprovedDesign() {
+        assertEquals(0.85f / 11f, NODE_MARK_TILES[0].arcLength, 1e-6f)
+        assertEquals(0.5f / 11f, NODE_MARK_THICKNESS, 1e-6f)
+        assertEquals(2f / 11f, NODE_MARK_SELECTED_RADIUS, 1e-6f)
     }
 }

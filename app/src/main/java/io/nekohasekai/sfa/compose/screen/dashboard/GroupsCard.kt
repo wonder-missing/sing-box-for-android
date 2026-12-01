@@ -59,6 +59,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -498,7 +499,7 @@ private fun GroupDotsGrid(
                 val dotSizePx = dotSize.toPx()
                 val dotSpacingPx = dotSpacing.toPx()
                 val cornerRadius = CornerRadius(4.dp.toPx())
-                val selectedDotRadius = 2.dp.toPx()
+                val selectedDotRadius = NODE_MARK_SELECTED_RADIUS * dotSizePx
                 group.items.forEachIndexed { index, item ->
                     val x = (index % columns) * (dotSizePx + dotSpacingPx)
                     val y = (index / columns) * (dotSizePx + dotSpacingPx)
@@ -510,15 +511,20 @@ private fun GroupDotsGrid(
                     )
                     val mark = marks[item.tag]
                     if (mark != null && mark.mask != 0) {
+                        val center = Offset(x + dotSizePx / 2, y + dotSizePx / 2)
                         val thickness = dotSizePx * NODE_MARK_THICKNESS
-                        NODE_MARK_LINES.forEachIndexed { slot, line ->
+                        NODE_MARK_TILES.forEachIndexed { slot, tile ->
                             if (mark.mask and (1 shl slot) != 0) {
-                                drawLine(
+                                val radius = tile.radius * dotSizePx
+                                val sweep = Math.toDegrees((tile.arcLength / tile.radius).toDouble()).toFloat()
+                                drawArc(
                                     color = Color.White,
-                                    start = Offset(x + line.x1 * dotSizePx, y + line.y1 * dotSizePx),
-                                    end = Offset(x + line.x2 * dotSizePx, y + line.y2 * dotSizePx),
-                                    strokeWidth = thickness,
-                                    cap = StrokeCap.Butt,
+                                    startAngle = tile.angle - sweep / 2f,
+                                    sweepAngle = sweep,
+                                    useCenter = false,
+                                    topLeft = Offset(center.x - radius, center.y - radius),
+                                    size = Size(radius * 2f, radius * 2f),
+                                    style = Stroke(width = thickness, cap = StrokeCap.Butt),
                                 )
                             }
                         }
