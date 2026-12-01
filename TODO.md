@@ -62,7 +62,7 @@
   旧名 `app.data.groups` 不保留别名。
 - [ ] **Relay 注册/限速边界**：创建 Link 后注册失败、429、503、Link 已满时的卡片状态与重试；未注册成功前不得显示为已配对。
 - [ ] **VFS UI 整体审计**：手机宽度、大字体、空/错/停止/离线状态；卡片和配对弹卡的可读文本是否都能长按选择；按模块一次过，不逐点返工。
-- [ ] **post-v1 deferred**：Relay API Key 自动轮换/过期、admin socket、跨 Portal pending Revoke、永久 tombstone、完整 close-code、多 Portal 切换、tailnet egress、远程 Consumer、PFS、SAF 目录、`user.selected` 写操作。
+- [ ] **post-v1 deferred**：Relay API Key 自动轮换/过期、admin socket、跨 Portal pending Revoke、永久 tombstone、完整 close-code、多 Portal 切换、tailnet egress、远程 Consumer、PFS、`user.selected` 写操作。
 
 ### P2 数据面与能力
 

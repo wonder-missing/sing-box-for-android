@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -195,11 +196,10 @@ fun VfsScreen(navController: NavController) {
         }
     }
 
-    val picker =
-        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
-            val target = pickShareId
-            pickShareId = null
-            if (uris.isEmpty()) return@rememberLauncherForActivityResult
+    val addPickedUris: (List<Uri>) -> Unit = { uris ->
+        val target = pickShareId
+        pickShareId = null
+        if (uris.isNotEmpty()) {
             uris.forEach { uri ->
                 runCatching {
                     context.contentResolver.takePersistableUriPermission(
@@ -211,21 +211,32 @@ fun VfsScreen(navController: NavController) {
             val added = uris.map { it.toString() }
             if (target == null) {
                 selectedUris = (selectedUris + added).distinct()
-                return@rememberLauncherForActivityResult
+            } else {
+                scope.launch {
+                    busy = true
+                    message = null
+                    val current =
+                        VfsRelayRuntime.sharesForDisplay()
+                            .firstOrNull { it.shareId == target }
+                            ?.selectedUris
+                            .orEmpty()
+                    VfsRelayRuntime
+                        .setSelectedUris(context, target, (current + added).distinct())
+                        .onFailure { message = it.message }
+                    busy = false
+                }
             }
-            scope.launch {
-                busy = true
-                message = null
-                val current =
-                    VfsRelayRuntime.sharesForDisplay()
-                        .firstOrNull { it.shareId == target }
-                        ?.selectedUris
-                        .orEmpty()
-                VfsRelayRuntime
-                    .setSelectedUris(context, target, (current + added).distinct())
-                    .onFailure { message = it.message }
-                busy = false
-            }
+        }
+    }
+
+    val picker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+            addPickedUris(uris)
+        }
+
+    val folderPicker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            addPickedUris(listOfNotNull(uri))
         }
 
     val resetCreateForm = {
@@ -381,6 +392,10 @@ fun VfsScreen(navController: NavController) {
                     onPickFiles = {
                         pickShareId = null
                         picker.launch(arrayOf("*/*"))
+                    },
+                    onPickFolder = {
+                        pickShareId = null
+                        folderPicker.launch(null)
                     },
                     onCancel = resetCreateForm,
                     busy = busy,
@@ -558,18 +573,36 @@ fun VfsScreen(navController: NavController) {
                             }
                         }
                     }
-                    Button(
-                        onClick = {
-                            pickShareId = shareId
-                            picker.launch(arrayOf("*/*"))
-                        },
-                        enabled = !busy,
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
                     ) {
-                        Text(
-                            text = stringResource(R.string.share_files_add_files),
-                            maxLines = 1,
-                        )
+                        Button(
+                            onClick = {
+                                pickShareId = shareId
+                                picker.launch(arrayOf("*/*"))
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.share_files_add_files),
+                                maxLines = 1,
+                            )
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                pickShareId = shareId
+                                folderPicker.launch(null)
+                            },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.share_files_add_folder),
+                                maxLines = 1,
+                            )
+                        }
                     }
                     message?.let {
                         Text(
@@ -589,10 +622,22 @@ private fun selectedFileLabel(
     uri: String,
 ): String {
     val parsed = runCatching { Uri.parse(uri) }.getOrNull() ?: return uri
+    val isTree = runCatching { DocumentsContract.isTreeUri(parsed) }.getOrDefault(false)
+    val queryUri =
+        if (isTree) {
+            runCatching {
+                val id = DocumentsContract.getTreeDocumentId(parsed)
+                DocumentsContract.buildDocumentUriUsingTree(parsed, id)
+            }.getOrNull() ?: parsed
+        } else {
+            parsed
+        }
+    val column =
+        if (isTree) DocumentsContract.Document.COLUMN_DISPLAY_NAME else OpenableColumns.DISPLAY_NAME
     val name =
         runCatching {
             context.contentResolver
-                .query(parsed, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                .query(queryUri, arrayOf(column), null, null, null)
                 ?.use { cursor ->
                     if (cursor.moveToFirst()) cursor.getString(0) else null
                 }
@@ -797,7 +842,7 @@ private fun ScopeChip(wire: String) {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun CreateShareForm(
     label: String,
@@ -809,6 +854,7 @@ private fun CreateShareForm(
     onToggleScope: (RelayScope, Boolean) -> Unit,
     selectedUris: List<String>,
     onPickFiles: () -> Unit,
+    onPickFolder: () -> Unit,
     onCancel: () -> Unit,
     busy: Boolean,
     error: String?,
@@ -918,9 +964,17 @@ private fun CreateShareForm(
             }
         }
         if (RelayScope.USER_SELECTED in selectedScopes) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onPickFiles) {
-                    Text(stringResource(R.string.share_files_pick_files))
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    OutlinedButton(onClick = onPickFiles) {
+                        Text(stringResource(R.string.share_files_pick_files))
+                    }
+                    OutlinedButton(onClick = onPickFolder) {
+                        Text(stringResource(R.string.share_files_pick_folder))
+                    }
                 }
                 Text(
                     text = pluralStringResource(R.plurals.share_files_selected_count, selectedUris.size, selectedUris.size),

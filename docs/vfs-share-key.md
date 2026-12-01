@@ -90,9 +90,10 @@
   文件在读取过程中变了，返回 `FILE_CHANGED`
   （退出码 3，`retryable: true`）；文件还在追加时，重试会再次失败，
   直到写入停下来。
-  已有 Link 可以增删 `/selected` 里的文件，Share Key 和配对码不变；
-  下一次 `list /selected` 就是新的集合。第一次加入文件时打开
-  `user.selected`。清空文件后这个 scope 还在。
+  已有 Link 可以增删 `/selected` 里的文件和目录，Share Key 和配对码不变；
+  下一次 `list /selected` 就是新的集合。选中的目录按树暴露为
+  `/selected/<id>-<目录名>/...`，可逐层 `list`/`stat`/`read`；`get` 只对文件。
+  第一次加入文件或目录时打开 `user.selected`。清空后这个 scope 还在。
   `status` 只列当前 Link。已经不在 Relay 上的本地 key 用
   `links --local` 看；对它下命令得到 `LINK_UNKNOWN`，
   `retryable` 为 false。
@@ -125,7 +126,7 @@
 | `app.data.*` | activity / proxy groups / logs / telemetry / diagnostics | amber；logs 是 redactor best-effort，telemetry 是 raw |
 | `app.files` | `filesDir/**`，硬排除物理 `vfs/` 与 `conductor/` | red |
 | `app.workspace` | external files dir，排除 `conductor/`、`.runtime/`、保留虚拟 root | red |
-| `user.selected` | SAF 多选文件，read-only，不进 `all` | picker |
+| `user.selected` | SAF 多选文件或目录树，read-only，不进 `all` | picker |
 | `all` | 所有固定 scope 的并集，**不含 `user.selected`**，硬排除物理 `vfs/` 与 `conductor/` | red 并集 |
 
 Recommended = activity / logs / telemetry / diagnostics；Everything = 所有 available
@@ -164,4 +165,4 @@ FGS、Link 注册/配对/Stop/Revoke、计数与错误码）和最近事件；
 
 Relay API Key 自动轮换/过期、admin socket、跨 Portal pending Revoke、永久 tombstone、
 完整 close-code 分类、多 Portal 切换、单独的 tailnet base URL、远程 Consumer、PFS、
-SAF 目录、`user.selected` 写操作。参考文档中这些细节保留，但不阻塞 v1。
+`user.selected` 写操作。参考文档中这些细节保留，但不阻塞 v1。

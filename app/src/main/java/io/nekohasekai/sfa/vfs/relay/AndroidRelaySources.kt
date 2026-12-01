@@ -1,8 +1,10 @@
 package io.nekohasekai.sfa.vfs.relay
 
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.system.Os
 import io.nekohasekai.sfa.BuildConfig
@@ -107,13 +109,14 @@ private object EmptyVirtualDirectorySource : VirtualDirectorySource {
         VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.NOT_FOUND, "No such path.")
 }
 
-/** SAF reads through the persisted content URI; v1 supports regular files only. */
+/** SAF reads through persisted URIs; supports picked files and tree roots. */
 class AndroidSelectedDocumentResolver(
     private val context: Context,
 ) : SelectedDocumentResolver {
     override fun documents(uris: List<String>): List<SelectedDocument> =
         uris.mapNotNull { raw ->
             val uri = runCatching { Uri.parse(raw) }.getOrNull() ?: return@mapNotNull null
+            if (DocumentsContract.isTreeUri(uri)) return@mapNotNull treeRoot(uri)
             val name = displayName(uri) ?: uri.lastPathSegment ?: return@mapNotNull null
             val size =
                 runCatching {
@@ -130,6 +133,103 @@ class AndroidSelectedDocumentResolver(
                 mimeType = runCatching { context.contentResolver.getType(uri) }.getOrNull(),
             )
         }
+
+    override fun children(document: SelectedDocument): List<SelectedDocument> {
+        if (!document.isDirectory) return emptyList()
+        val treeUri =
+            document.treeUri?.let { runCatching { Uri.parse(it) }.getOrNull() } ?: return emptyList()
+        val parentId = document.documentId ?: return emptyList()
+        val childrenUri =
+            runCatching {
+                DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, parentId)
+            }.getOrNull() ?: return emptyList()
+        val projection =
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE,
+                DocumentsContract.Document.COLUMN_SIZE,
+                DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+            )
+        val cursor =
+            try {
+                context.contentResolver.query(childrenUri, projection, null, null, null)
+            } catch (_: SecurityException) {
+                throw SelectedPermissionLostException("Folder permission was lost.")
+            } ?: return emptyList()
+        return cursor.use { rows ->
+            val out = ArrayList<SelectedDocument>()
+            while (rows.moveToNext()) {
+                val id = rows.stringColumn(DocumentsContract.Document.COLUMN_DOCUMENT_ID) ?: continue
+                val name = rows.stringColumn(DocumentsContract.Document.COLUMN_DISPLAY_NAME) ?: id
+                val mime = rows.stringColumn(DocumentsContract.Document.COLUMN_MIME_TYPE)
+                val isDir = mime == DocumentsContract.Document.MIME_TYPE_DIR
+                val size = rows.longColumn(DocumentsContract.Document.COLUMN_SIZE)?.coerceAtLeast(0) ?: 0L
+                val mtime = rows.longColumn(DocumentsContract.Document.COLUMN_LAST_MODIFIED) ?: 0L
+                val childUri =
+                    runCatching {
+                        DocumentsContract.buildDocumentUriUsingTree(treeUri, id)
+                    }.getOrNull() ?: continue
+                out.add(
+                    SelectedDocument(
+                        uri = childUri.toString(),
+                        name = name,
+                        size = if (isDir) 0 else size,
+                        mtimeMs = mtime,
+                        mimeType = mime,
+                        isDirectory = isDir,
+                        treeUri = treeUri.toString(),
+                        documentId = id,
+                    ),
+                )
+            }
+            out
+        }
+    }
+
+    private fun treeRoot(treeUri: Uri): SelectedDocument? {
+        val documentId =
+            runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull()
+                ?: return null
+        val rootUri =
+            runCatching { DocumentsContract.buildDocumentUriUsingTree(treeUri, documentId) }.getOrNull()
+                ?: return null
+        val meta = queryDocument(rootUri)
+        return SelectedDocument(
+            uri = treeUri.toString(),
+            name = meta?.name ?: documentId,
+            size = 0,
+            mtimeMs = meta?.mtimeMs ?: 0,
+            mimeType = DocumentsContract.Document.MIME_TYPE_DIR,
+            isDirectory = true,
+            treeUri = treeUri.toString(),
+            documentId = documentId,
+        )
+    }
+
+    private data class DocumentMeta(val name: String?, val size: Long, val mtimeMs: Long)
+
+    private fun queryDocument(uri: Uri): DocumentMeta? =
+        runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                    DocumentsContract.Document.COLUMN_SIZE,
+                    DocumentsContract.Document.COLUMN_LAST_MODIFIED,
+                ),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) return@use null
+                DocumentMeta(
+                    name = cursor.stringColumn(DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                    size = cursor.longColumn(DocumentsContract.Document.COLUMN_SIZE)?.coerceAtLeast(0) ?: 0L,
+                    mtimeMs = cursor.longColumn(DocumentsContract.Document.COLUMN_LAST_MODIFIED) ?: 0L,
+                )
+            }
+        }.getOrNull()
 
     override fun read(
         uri: String,
@@ -298,6 +398,16 @@ class AndroidSelectedDocumentResolver(
             }
             return read
         }
+    }
+
+    private fun Cursor.stringColumn(name: String): String? {
+        val index = getColumnIndex(name)
+        return if (index >= 0 && !isNull(index)) getString(index) else null
+    }
+
+    private fun Cursor.longColumn(name: String): Long? {
+        val index = getColumnIndex(name)
+        return if (index >= 0 && !isNull(index)) getLong(index) else null
     }
 
     private fun displayName(uri: Uri): String? =

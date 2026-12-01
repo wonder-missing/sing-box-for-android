@@ -327,6 +327,152 @@ class RelaySourceTest {
             assertSame(failure, thrown)
         }
 
+    @Test
+    fun selectedFolderListsAndReadsNestedTree() =
+        runBlocking {
+            val source = treeSource()
+            val roots = source.list("/selected", null, 100).entries
+            assertEquals(1, roots.size)
+            assertTrue(roots.single().isDirectory)
+            assertTrue(roots.single().name.endsWith("-logs"))
+            val rootPath = roots.single().path
+            val children = source.list(rootPath, null, 100).entries
+            assertEquals(listOf("a.log", "sub"), children.map { it.name })
+            val sub = children.first { it.isDirectory }
+            val nested = source.list(sub.path, null, 100).entries
+            assertEquals(listOf("b.log"), nested.map { it.name })
+            val read = source.read(nested.single().path, 0, 3, nested.single().etag)
+            assertEquals("bbb", String(read.data, Charsets.UTF_8))
+            expectCode(RelayInnerError.NOT_SUPPORTED) {
+                source.read(rootPath, 0, 3, roots.single().etag)
+            }
+        }
+
+    @Test
+    fun selectedFolderPermissionLossIsReported() =
+        runBlocking {
+            prepare()
+            val tree =
+                UserSelectedVirtualDirectorySource(
+                    resolver =
+                        object : SelectedDocumentResolver {
+                            override fun documents(uris: List<String>): List<SelectedDocument> =
+                                listOf(treeDocument())
+
+                            override fun children(document: SelectedDocument): List<SelectedDocument> =
+                                throw SelectedPermissionLostException("lost")
+
+                            override fun read(
+                                uri: String,
+                                offset: Long,
+                                length: Int,
+                            ): VfsRead = throw UnsupportedOperationException()
+                        },
+                    uris = listOf("content://tree/logs"),
+                )
+            val source =
+                RelayAbsoluteSource(
+                    scopes = setOf(RelayScope.USER_SELECTED),
+                    internalFiles = internal,
+                    workspace = workspace,
+                    appData = appData,
+                    selected = tree,
+                    shareKey = ByteArray(32) { 1 },
+                    linkIdRaw = ByteArray(16) { 2 },
+                    now = { 1_000L },
+                )
+            val rootPath = source.list("/selected", null, 100).entries.single().path
+            expectCode(RelayInnerError.PERMISSION_LOST) { source.list(rootPath, null, 100) }
+        }
+
+    private fun treeSource(): RelayAbsoluteSource {
+        prepare()
+        val tree =
+            UserSelectedVirtualDirectorySource(
+                resolver =
+                    object : SelectedDocumentResolver {
+                        override fun documents(uris: List<String>): List<SelectedDocument> =
+                            listOf(treeDocument())
+
+                        override fun children(document: SelectedDocument): List<SelectedDocument> =
+                            when (document.documentId) {
+                                "root" ->
+                                    listOf(
+                                        treeFile("a.log", "content://tree/logs/a", "a"),
+                                        treeDir("sub", "content://tree/logs/sub", "sub"),
+                                    )
+
+                                "sub" -> listOf(treeFile("b.log", "content://tree/logs/b", "b"))
+                                else -> emptyList()
+                            }
+
+                        override fun read(
+                            uri: String,
+                            offset: Long,
+                            length: Int,
+                        ): VfsRead {
+                            val data = (if (uri.endsWith("/a")) "aaa" else "bbb").toByteArray()
+                            val end = minOf(data.size.toLong(), offset + length).toInt()
+                            return VfsRead(data.copyOfRange(offset.toInt(), end), end >= data.size)
+                        }
+                    },
+                uris = listOf("content://tree/logs"),
+            )
+        return RelayAbsoluteSource(
+            scopes = setOf(RelayScope.USER_SELECTED),
+            internalFiles = internal,
+            workspace = workspace,
+            appData = appData,
+            selected = tree,
+            shareKey = ByteArray(32) { 1 },
+            linkIdRaw = ByteArray(16) { 2 },
+            now = { 1_000L },
+        )
+    }
+
+    private fun treeDocument(): SelectedDocument =
+        SelectedDocument(
+            uri = "content://tree/logs",
+            name = "logs",
+            size = 0,
+            mtimeMs = 10,
+            mimeType = "vnd.android.document/directory",
+            isDirectory = true,
+            treeUri = "content://tree/logs",
+            documentId = "root",
+        )
+
+    private fun treeFile(
+        name: String,
+        uri: String,
+        id: String,
+    ): SelectedDocument =
+        SelectedDocument(
+            uri = uri,
+            name = name,
+            size = 3,
+            mtimeMs = 10,
+            mimeType = "text/plain",
+            treeUri = "content://tree/logs",
+            documentId = id,
+        )
+
+    private fun treeDir(
+        name: String,
+        uri: String,
+        id: String,
+    ): SelectedDocument =
+        SelectedDocument(
+            uri = uri,
+            name = name,
+            size = 0,
+            mtimeMs = 10,
+            mimeType = "vnd.android.document/directory",
+            isDirectory = true,
+            treeUri = "content://tree/logs",
+            documentId = id,
+        )
+
     private suspend fun expectCode(
         code: String,
         block: suspend () -> Unit,

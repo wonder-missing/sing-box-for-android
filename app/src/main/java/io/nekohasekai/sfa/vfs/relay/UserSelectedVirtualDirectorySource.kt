@@ -14,6 +14,9 @@ data class SelectedDocument(
     val size: Long,
     val mtimeMs: Long,
     val mimeType: String?,
+    val isDirectory: Boolean = false,
+    val treeUri: String? = null,
+    val documentId: String? = null,
 )
 
 /** One open of a picked file. [read] returns the next bytes, or empty at EOF. */
@@ -23,6 +26,9 @@ interface SelectedTransfer : Closeable {
 
 interface SelectedDocumentResolver {
     fun documents(uris: List<String>): List<SelectedDocument>
+
+    /** Children of a selected directory tree; empty for a regular file. */
+    fun children(document: SelectedDocument): List<SelectedDocument> = emptyList()
 
     fun read(
         uri: String,
@@ -62,32 +68,25 @@ class SelectedPermissionLostException(message: String) : Exception(message)
 
 /**
  * Read-only SAF view under selected/. Files are never copied; names are
- * `<id>-<sanitized-name>` and v1 supports files only (directories are
- * `not_supported`). Permission loss is reported as `permission_lost`, not
- * `not_found`, so the CLI can tell the user to pick files again.
+ * `<id>-<sanitized-name>`. Selected folders are exposed as directory trees
+ * with the same top-level naming; children keep their sanitized names.
+ * Permission loss is reported as `permission_lost`, not `not_found`, so the
+ * CLI can tell the user to pick again.
  */
 class UserSelectedVirtualDirectorySource(
     private val resolver: SelectedDocumentResolver,
     uris: List<String>,
     private val now: () -> Long = System::currentTimeMillis,
 ) : VirtualDirectorySource {
-    private val documents: List<SelectedDocument>
-    private val names: Map<String, SelectedDocument>
+    private val roots: List<SelectedDocument>
+    private val rootByName: Map<String, SelectedDocument>
 
     init {
         val resolved = runCatching { resolver.documents(uris) }.getOrDefault(emptyList())
-        val used = HashMap<String, Int>()
-        documents =
-            resolved.map { document ->
-                val id = idOf(document.uri)
-                val sanitized = sanitize(document.name)
-                val base = "$id-$sanitized"
-                val count = used.getOrDefault(base, 0)
-                used[base] = count + 1
-                val name = if (count == 0) base else "$base-${count + 1}"
-                document.copy(name = name)
-            }
-        names = documents.associateBy { it.name }
+        roots = uniqueNames(resolved.sortedWith(compareBy({ it.name }, { it.uri }))) { document ->
+            "${idOf(document.uri)}-${sanitize(document.name)}"
+        }
+        rootByName = roots.associateBy { it.name }
     }
 
     override suspend fun stat(path: String): VfsEntry {
@@ -95,15 +94,19 @@ class UserSelectedVirtualDirectorySource(
         if (segments.isEmpty()) {
             return VfsEntry("selected", "selected", true, 0, now())
         }
-        if (segments.size != 1) throw notFound()
-        val document = names[segments[0]] ?: throw notFound()
-        return entry(document)
+        val document = resolve(segments)
+        return entry(document, "selected/${segments.joinToString("/")}")
     }
 
     override suspend fun list(path: String): List<VfsEntry> {
         val segments = segments(path)
-        if (segments.isNotEmpty()) throw notSupported()
-        return documents.map(::entry).sortedBy { it.name }
+        if (segments.isEmpty()) {
+            return roots.map { entry(it, "selected/${it.name}") }.sortedBy { it.name }
+        }
+        val document = resolve(segments)
+        if (!document.isDirectory) throw notDirectory()
+        val base = "selected/${segments.joinToString("/")}"
+        return namedChildren(document).map { entry(it, "$base/${it.name}") }.sortedBy { it.name }
     }
 
     override suspend fun read(
@@ -115,12 +118,13 @@ class UserSelectedVirtualDirectorySource(
             throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.BAD_REQUEST, "Invalid read range.")
         }
         val segments = segments(path)
-        if (segments.size != 1) throw notSupported()
-        val document = names[segments[0]] ?: throw notFound()
+        if (segments.isEmpty()) throw notDirectory()
+        val document = resolve(segments)
+        if (document.isDirectory) throw notDirectory()
         return try {
             resolver.read(document.uri, offset, length)
         } catch (_: SelectedPermissionLostException) {
-            throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.PERMISSION_LOST, "File permission was lost.")
+            throw permissionLost()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -140,8 +144,9 @@ class UserSelectedVirtualDirectorySource(
             throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.BAD_REQUEST, "Invalid read range.")
         }
         val segments = segments(path)
-        if (segments.size != 1) throw notSupported()
-        val document = names[segments[0]] ?: throw notFound()
+        if (segments.isEmpty()) throw notDirectory()
+        val document = resolve(segments)
+        if (document.isDirectory) throw notDirectory()
         return try {
             resolver.openTransfer(document.uri, offset).use { input ->
                 var sent = 0L
@@ -162,21 +167,64 @@ class UserSelectedVirtualDirectorySource(
         } catch (e: CancellationException) {
             throw e
         } catch (_: SelectedPermissionLostException) {
-            throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.PERMISSION_LOST, "File permission was lost.")
+            throw permissionLost()
         } catch (_: Exception) {
             throw VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.NOT_FOUND, "The shared file is no longer available.")
         }
     }
 
-    private fun entry(document: SelectedDocument): VfsEntry =
+    private fun resolve(segments: List<String>): SelectedDocument {
+        var current = rootByName[segments[0]] ?: throw notFound()
+        for (index in 1 until segments.size) {
+            if (!current.isDirectory) throw notFound()
+            current = namedChildren(current).firstOrNull { it.name == segments[index] } ?: throw notFound()
+        }
+        return current
+    }
+
+    private fun namedChildren(parent: SelectedDocument): List<SelectedDocument> {
+        val children =
+            try {
+                resolver.children(parent)
+            } catch (_: SelectedPermissionLostException) {
+                throw permissionLost()
+            }
+        return uniqueNames(children.sortedWith(compareBy({ it.name }, { it.uri }))) { document ->
+            sanitize(document.name)
+        }
+    }
+
+    private fun uniqueNames(
+        documents: List<SelectedDocument>,
+        baseName: (SelectedDocument) -> String,
+    ): List<SelectedDocument> {
+        val used = HashMap<String, Int>()
+        return documents.map { document ->
+            val base = baseName(document)
+            val count = used.getOrDefault(base, 0)
+            used[base] = count + 1
+            val name = if (count == 0) base else "$base-${count + 1}"
+            document.copy(name = name)
+        }
+    }
+
+    private fun entry(
+        document: SelectedDocument,
+        path: String,
+    ): VfsEntry =
         VfsEntry(
-            path = "selected/${document.name}",
+            path = path,
             name = document.name,
-            isDirectory = false,
-            size = document.size,
+            isDirectory = document.isDirectory,
+            size = if (document.isDirectory) 0 else document.size,
             mtimeMs = document.mtimeMs.takeIf { it > 0 } ?: now(),
             mimeType = document.mimeType,
-            etag = "\"${document.size}-${document.mtimeMs}\"",
+            etag =
+            if (document.isDirectory) {
+                "\"dir-${document.mtimeMs}\""
+            } else {
+                "\"${document.size}-${document.mtimeMs}\""
+            },
         )
 
     private fun segments(path: String): List<String> {
@@ -201,12 +249,16 @@ class UserSelectedVirtualDirectorySource(
 
     private fun sanitize(name: String): String {
         val cleaned = name.map { if (it.isLetterOrDigit() || it in "._- ") it else '_' }.joinToString("")
-        return cleaned.trim().ifEmpty { "file" }.take(80)
+        val trimmed = cleaned.trim().take(80)
+        return if (trimmed.isEmpty() || trimmed == "." || trimmed == "..") "item" else trimmed
     }
 
     private fun notFound(): VfsException =
         VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.NOT_FOUND, "No such path.")
 
-    private fun notSupported(): VfsException =
-        VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.NOT_SUPPORTED, "Directories are not supported.")
+    private fun notDirectory(): VfsException =
+        VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.NOT_SUPPORTED, "Not a regular file.")
+
+    private fun permissionLost(): VfsException =
+        VfsException(io.nekohasekai.sfa.vfs.VfsErrorCode.PERMISSION_LOST, "File permission was lost.")
 }
