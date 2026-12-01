@@ -55,8 +55,8 @@
   direct（ping 17–23ms）。仍未验证断流路径：需在真机大 `get` 中
   制造 1006，核对 `STREAM_INTERRUPTED` exit 3、续传 ≤2、sha256、
   `vfs-events` 的 `stream_aborted`/`socket_closed`，以及断线后不再
-  出现 `not_found`/`PROTOCOL_ERROR`。另：180MB 成功流会触发 5s
-  字节无关的 `request_slow`；70–200ms 控制请求时延需亮屏对照。
+  出现 `not_found`/`PROTOCOL_ERROR`。另：70–200ms 控制请求时延需
+  亮屏对照；流式 `get` 已不记 `request_slow`（`0df6ef13`，待下个构建）。
   报告 `~/notes/vfsc-be-retest-report-2026-12-01.md`。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
 - [ ] **`app.data.proxy_groups`**：接全局 group snapshot，恢复为可创建 Scope；root 为
