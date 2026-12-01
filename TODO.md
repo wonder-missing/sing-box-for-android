@@ -56,6 +56,11 @@
   模拟测试已覆盖），wonder.BG 已把流式 `get` 移出 `request_slow`。
   仍缺：续传失败样本（应报 `STREAM_INTERRUPTED` exit 3）、灭屏对照。
   报告 `~/notes/vfsc-bf-retest-report-2026-12-01.md`。
+- [ ] **目录树选择真机验收（BH）**：安装 BH 后，在 New Link 或已有 Link 的
+  “Selected files & folders”里用 Pick folder 选一整颗目录（例如公司机的
+  /data/ylog，前提是系统选择器能看到该树）。确认 `vfsc list /selected`
+  出现目录、逐层 list/stat/read、`get` 能取嵌套文件；移除目录后权限释放，
+  App 重启后仍能读。provider 不支持 SAF tree 时换目录或换文件选择。
 - [ ] **浸泡**：长时间 idle、网络切换、FGS 被杀、进程死亡、大文件、8 Link 上限、快速创建/撤销；确认 `vfsc links` 的旧 key 隔离/7 天清理不会误删当前 Link。
 - [ ] **`app.data.proxy_groups`**：接全局 group snapshot，恢复为可创建 Scope；root 为
   `/appdata/proxy-groups`；目前新 Link 隐藏该 scope，读取返回 `available:false`，
