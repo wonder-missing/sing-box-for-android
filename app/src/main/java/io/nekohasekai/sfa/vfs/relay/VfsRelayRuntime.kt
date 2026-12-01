@@ -1334,7 +1334,7 @@ object VfsRelayRuntime {
             if (inner is RelayInnerRequest.Read && inner.stream) {
                 val streamLock = streamLocks.getOrPut(record.linkId) { Mutex() }
                 streamLock.withLock {
-                    streamRead(record, envelope, source, shareKey, inner, startedAt)
+                    streamRead(record, envelope, source, shareKey, inner)
                 }
                 return
             }
@@ -1528,6 +1528,11 @@ object VfsRelayRuntime {
         sendText(RelayWire.linkError(envelope.consumerId, envelope.linkId, envelope.reqId, code, message))
     }
 
+    /**
+     * Records a non-stream request over 5s. Streamed reads are excluded:
+     * their elapsed time tracks bytes, so a healthy large get exceeds the
+     * threshold by design; aborts are recorded by [streamRead].
+     */
     private fun recordSlowRequest(
         record: VfsShareRecord,
         path: String,
@@ -1556,7 +1561,6 @@ object VfsRelayRuntime {
         source: VfsRelaySource,
         shareKey: ByteArray,
         inner: RelayInnerRequest.Read,
-        startedAt: Long,
     ) {
         val consumerRaw = RelayBase64.decodeUrl(envelope.consumerId)
         if (consumerRaw == null || consumerRaw.size != 16) {
@@ -1612,7 +1616,9 @@ object VfsRelayRuntime {
             dataError(record, RelayInnerError.PROVIDER_ERROR, message, inner.path)
             sendStreamError(envelope, consumerRaw, responseKey, RelayInnerError.PROVIDER_ERROR, message, seq)
         }
-        recordSlowRequest(record, inner.path, startedAt, plainBytes)
+        // Streams are byte-bound; their health is visible through
+        // stream_aborted/socket_closed and the CLI wall time, so they do not
+        // feed the control-request request_slow metric.
         recordLastUsed(record.shareId)
     }
 

@@ -140,7 +140,9 @@ FGS、Link 注册/配对/Stop/Revoke、计数与错误码）和最近事件；
 `app.data.diagnostics/vfs-events.jsonl`（与 `app.files/diagnostics/` 下的同一份
 文件）是同一事件的有界 JSONL（内存 500 条、文件 1000 行 / 256 KiB），仅含 ID、
 状态、错误码、截断后的请求路径和脱敏说明，不含 key 或文件内容；
-`request_slow` 额外记录 App 侧处理超过 5 秒的请求（耗时/字节数）。
+`request_slow` 只记录 App 侧处理超过 5 秒的非流式请求（耗时/字节数）；
+流式 `get` 的耗时随字节数增长，健康的大文件也会超过 5 秒，改由
+`stream_aborted`/`socket_closed` 和 CLI 墙钟观察。
 `vfs.event_count` 是保留的 VFS 事件数，`vfs.recent_events` 只是最近 100 条样本；
 `app_log_entries` 是 AppLog 条数，三者不是同一指标。三个入口可分别取用，
 也可与 Portal/CLI 数据按需对照。
