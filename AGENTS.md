@@ -93,6 +93,11 @@ below override.
   `conductor_tool` is metadata only (tool name, status, timing). Message text and final
   answers need a transcript (`Plain Transcript`, `diagnostics_export kind=conversation`) or
   the API trace. Prefer `appfiles/conductor/trace-turns/` for a whole turn.
+- Phone-side diagnosis: sampled telemetry answers history and aggregates; full core logs
+  and the active profile need VFS. Ask the owner for a VFS Link up front (scopes
+  `app.data.logs`, `app.data.diagnostics`, `app.files`; add `user.selected` for a chosen
+  file or folder), and do not reuse an old Link without their OK. If the owner asks whether
+  you need VFS, answer yes/no first, then say exactly what to pair.
 - Once the data can answer, answer. Report a missing piece only when it blocks that answer.
   Do not lead with a coverage audit, and do not stop on a partial sample when a narrower
   question is already answered. If the owner redirects, handle the new question first.
