@@ -466,7 +466,7 @@ private fun GroupHeader(
 private fun GroupDotsGrid(
     group: Group,
     palette: UrlTestPalette,
-    marks: Map<String, NodeMark>,
+    marks: Map<String, Map<String, NodeMark>>,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -509,7 +509,7 @@ private fun GroupDotsGrid(
                         size = Size(dotSizePx, dotSizePx),
                         cornerRadius = cornerRadius,
                     )
-                    val mark = marks[item.tag]
+                    val mark = marks[group.tag]?.get(item.tag) ?: marks[""]?.get(item.tag)
                     if (mark != null && mark.mask != 0) {
                         val center = Offset(x + dotSizePx / 2, y + dotSizePx / 2)
                         val thickness = dotSizePx * NODE_MARK_THICKNESS

@@ -30,13 +30,19 @@ edge clears the selected marker and the outer edge clears the block rim by
 
 ## Allocation
 
-`NodeMarkSlots` assigns a stable slot per connection id and outbound tag:
+`NodeMarkSlots` assigns a stable slot per connection id, selecting group and
+outbound tag. The selecting group is the first non-blank chain entry after
+the outbound: the nearest group when groups are nested. A node shared by
+several groups is marked only on the group whose chain used it.
 
-- A new connection takes the next free slot after that outbound's cursor.
+- A new connection takes the next free slot after its key's cursor.
 - A closed connection frees only its own slot; freed slots are not
   backfilled until the cursor wraps.
 - When all 26 slots are busy the connection still increments `count` but
   gets no mark.
+- A chain without a group (fewer than two entries) falls back to the empty
+  group key; `GroupDotsGrid` draws it on any group that has no
+  group-specific mark for that node.
 - `reset` runs when the libbox connection stream restarts (`events.reset`),
   on CommandClient disconnect, and on ViewModel clear.
 
@@ -58,6 +64,7 @@ outbound tags.
 
 - `NodeMarkSlotsTest`: fill/drop, no backfill before wrap, wrap reuse,
   per-outbound independence, duplicate/unknown close, dropped-close count,
-  reset.
+  reset, same outbound marked only on the group that used it, nested chain
+  uses the nearest group, chainless fallback.
 - `NodeMarkGeometryTest`: 26 tiles, 11/15 split, 12 o'clock order, symmetric
   clearance, arc length/thickness, no overlap within a track.

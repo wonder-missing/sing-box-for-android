@@ -2,6 +2,7 @@ package io.nekohasekai.sfa.telemetry
 
 import io.nekohasekai.libbox.ConnectionEvents
 import io.nekohasekai.libbox.Libbox
+import io.nekohasekai.sfa.ktx.toList
 
 /** 26 connection marks for one node, in the same order as the Canvas tiles. */
 data class NodeMark(
@@ -10,80 +11,94 @@ data class NodeMark(
 )
 
 /**
- * Stable 26-slot allocation per outbound tag.
+ * The group that selected the outbound for a connection.
  *
- * A new connection takes the next free slot after the outbound's cursor, so a
+ * A sing-box chain lists the outbound first, then the groups that routed it,
+ * nearest first. The first non-blank entry after the outbound is therefore the
+ * group whose dots should carry the mark, even when groups are nested. A
+ * connection that was not routed by a group returns the empty sentinel, the
+ * chainless fallback used by [NodeMarkSlots.snapshot].
+ */
+internal fun selectingGroup(chain: List<String>): String =
+    chain.drop(1).firstOrNull { it.isNotBlank() }.orEmpty()
+
+/**
+ * Stable 26-slot allocation per (group, outbound).
+ *
+ * A new connection takes the next free slot after its key's cursor, so a
  * freed slot is not backfilled until the cursor wraps. When all 26 slots are
  * busy the connection still counts, but gets no mark. Closing a connection
- * frees only its own slot.
+ * frees only its own slot. Keying by the selecting group as well as the
+ * outbound keeps the mark on the group whose chain actually used the node;
+ * the empty group is the chainless fallback for connections outside a group.
  */
 class NodeMarkSlots {
+    private data class Key(val group: String, val outbound: String)
+
+    private class Slots {
+        val used = BooleanArray(SLOT_COUNT)
+        var cursor = 0
+        var count = 0
+    }
+
     private val lock = Any()
     private val slotByConnection = HashMap<String, Int>()
-    private val outboundByConnection = HashMap<String, String>()
-    private val used = HashMap<String, BooleanArray>()
-    private val cursor = HashMap<String, Int>()
-    private val counts = HashMap<String, Int>()
+    private val keyByConnection = HashMap<String, Key>()
+    private val marks = HashMap<Key, Slots>()
 
-    fun onNew(id: String, outbound: String) {
+    fun onNew(id: String, group: String, outbound: String) {
         if (id.isEmpty() || outbound.isEmpty()) return
         synchronized(lock) {
-            if (outboundByConnection.containsKey(id)) return
-            counts[outbound] = (counts[outbound] ?: 0) + 1
-            outboundByConnection[id] = outbound
-            val slots = used.getOrPut(outbound) { BooleanArray(SLOT_COUNT) }
-            val start = cursor[outbound] ?: 0
+            if (keyByConnection.containsKey(id)) return
+            val key = Key(group, outbound)
+            val slots = marks.getOrPut(key) { Slots() }
+            slots.count++
+            keyByConnection[id] = key
             var slot = -1
             for (step in 0 until SLOT_COUNT) {
-                val candidate = (start + step) % SLOT_COUNT
-                if (!slots[candidate]) {
+                val candidate = (slots.cursor + step) % SLOT_COUNT
+                if (!slots.used[candidate]) {
                     slot = candidate
                     break
                 }
             }
             // A full node still counts the connection, but draws no mark.
             if (slot < 0) return
-            slots[slot] = true
+            slots.used[slot] = true
             slotByConnection[id] = slot
-            cursor[outbound] = (slot + 1) % SLOT_COUNT
+            slots.cursor = (slot + 1) % SLOT_COUNT
         }
     }
 
     fun onClosed(id: String) {
         synchronized(lock) {
-            val outbound = outboundByConnection.remove(id) ?: return
+            val key = keyByConnection.remove(id) ?: return
+            val slots = marks[key] ?: return
             slotByConnection.remove(id)?.let { slot ->
-                used[outbound]?.set(slot, false)
+                slots.used[slot] = false
             }
-            val remaining = (counts[outbound] ?: 1) - 1
-            if (remaining > 0) {
-                counts[outbound] = remaining
-            } else {
-                counts.remove(outbound)
-                used.remove(outbound)
-            }
+            if (--slots.count > 0) return
+            marks.remove(key)
         }
     }
 
     fun reset() {
         synchronized(lock) {
             slotByConnection.clear()
-            outboundByConnection.clear()
-            used.clear()
-            cursor.clear()
-            counts.clear()
+            keyByConnection.clear()
+            marks.clear()
         }
     }
 
-    fun snapshot(): Map<String, NodeMark> {
+    fun snapshot(): Map<String, Map<String, NodeMark>> {
         synchronized(lock) {
-            val result = HashMap<String, NodeMark>(used.size)
-            for ((outbound, slots) in used) {
+            val result = HashMap<String, HashMap<String, NodeMark>>()
+            for ((key, slots) in marks) {
                 var mask = 0
                 for (index in 0 until SLOT_COUNT) {
-                    if (slots[index]) mask = mask or (1 shl index)
+                    if (slots.used[index]) mask = mask or (1 shl index)
                 }
-                result[outbound] = NodeMark(mask, counts[outbound] ?: 0)
+                result.getOrPut(key.group) { HashMap() }[key.outbound] = NodeMark(mask, slots.count)
             }
             return result
         }
@@ -98,7 +113,7 @@ class NodeMarkSlots {
 class NodeMarkTracker {
     private val slots = NodeMarkSlots()
 
-    fun apply(events: ConnectionEvents): Map<String, NodeMark> {
+    fun apply(events: ConnectionEvents): Map<String, Map<String, NodeMark>> {
         if (events.reset) slots.reset()
         val iterator = runCatching { events.iterator() }.getOrNull() ?: return slots.snapshot()
         while (iterator.hasNext()) {
@@ -110,7 +125,12 @@ class NodeMarkTracker {
                     // The initial snapshot also lists recently closed
                     // connections as NEW; they must not take a slot.
                     if (connection.closedAt > 0) continue
-                    slots.onNew(event.id.orEmpty(), connection.outbound.orEmpty())
+                    val chain = runCatching { connection.chain().toList() }.getOrDefault(emptyList())
+                    slots.onNew(
+                        event.id.orEmpty(),
+                        selectingGroup(chain),
+                        connection.outbound.orEmpty(),
+                    )
                 }
 
                 Libbox.ConnectionEventClosed.toInt() -> slots.onClosed(event.id.orEmpty())

@@ -30,7 +30,7 @@ data class GroupsUiState(
     val expandedGroups: Set<String> = emptySet(),
     val testingGroups: Set<String> = emptySet(),
     val showCloseConnectionsSnackbar: Boolean = false,
-    val marks: Map<String, NodeMark> = emptyMap(),
+    val marks: Map<String, Map<String, NodeMark>> = emptyMap(),
 )
 
 sealed class GroupsEvent : ScreenEvent {
