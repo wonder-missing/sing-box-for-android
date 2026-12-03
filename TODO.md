@@ -118,6 +118,14 @@
 
 ## 下个会话接手
 
+- 已发布 `wonder.BI`（tag `v1.15.0-alpha.13-wonder.BI`，commit `419a1c27`）：
+  折叠 Groups 的节点标记按连接链归组：同一节点被多个组共享时只在实际使用
+  它的组上刻标记，无组链的连接走空组回退。功能提交 `42dff8df`，文档
+  `docs/node-connection-marks.md` 已同步。Test `47131389966`、Release
+  `47132194261`、notify `47133843030` 成功。arm64 APK
+  `SFA-1.15.0-alpha.13-wonder.BI-arm64-v8a.apk`（35,332,478 bytes，
+  sha256 `4c4af4e216af1089dc59f3c777ad53bef81a1c4f4a0b8f671cddd29ae8e7f38d`）。
+  真机待确认：共享节点只在使用的组里亮。
 - 已发布 `wonder.BC`（tag `v1.15.0-alpha.13-wonder.BC`，commit `6fa47dcb`）：
   已有 Link 上增删 Selected files，不换 key、不重新配对。功能 `919cb0ab`。
   Portal `c4771ea` 已部署：`status` 只列当前 Link；不在 Relay 上的
@@ -149,6 +157,13 @@
 
 ## 最近完成
 
+- wonder.BI（2026-12-03）：折叠 Groups 的节点标记按连接链归组，共享节点
+  只在实际使用它的组上显示。功能提交 `42dff8df`。
+  tag `v1.15.0-alpha.13-wonder.BI`，commit `419a1c27`。
+  Test `47131389966`、Release `47132194261`、notify `47133843030` 成功；
+  arm64 APK `SFA-1.15.0-alpha.13-wonder.BI-arm64-v8a.apk`（35,332,478 bytes，
+  sha256 `4c4af4e216af1089dc59f3c777ad53bef81a1c4f4a0b8f671cddd29ae8e7f38d`）。
+  真机待测。
 - wonder.BC（2026-11-30）：已有 Link 上增删已选文件，不换 Share Key。
   功能提交 `919cb0ab`。Portal `c4771ea` 已 `service-install`。
   tag `v1.15.0-alpha.13-wonder.BC`，commit `6fa47dcb`。
@@ -172,9 +187,4 @@
   sha256 `632606b01d143f4109ccf970091689f3b658c1a18a81ff713e32ffc55c311143`）。
 - wonder.B9（2026-11-30）：VFS Relay 改走当前 sing-box 配置。
   tag `v1.15.0-alpha.13-wonder.B9`，commit `402eccb9`。
-- wonder.B8（2026-11-30）：VFS 单次 read 最多 16 KiB，避免大帧堵住心跳。
-  Test `46346363287`、Release `46346720845`、notify `46347528253` 成功；
-  arm64 APK `SFA-1.15.0-alpha.13-wonder.B8-arm64-v8a.apk`（35,298,486 bytes，
-  sha256 `138210eafdf94fef3bd0027f1c8d4bcd14f9087be0a694159643a3b532f18825`）。
-  本机 `vfsc` 同步为 16 KiB 分块（Portal `3fa2f48`）。
 - 更早版本见 GitHub Releases 和 git history。
