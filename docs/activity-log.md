@@ -57,28 +57,29 @@
 | `service_restore` | SERVICE | `MainActivity` 启动恢复、`BootReceiver` |
 | `config_reload` | SERVICE | 服务重载、订阅更新后重载 |
 | `network_change` / `network_lost` | NETWORK | `TelemetrySignals` 网络回调 |
-| `connection_error` | CONNECTION | 拨号尝试按 5 分钟桶 + 错误类型（`reason`）聚合 |
+| `connection_error` | CONNECTION | 用户流量拨号失败，按 5 分钟桶 + 错误类型聚合；`cause=urltest` 不记 |
 | `tailscale_state` | TAILSCALE | 内核日志 `Switching ipn state A -> B` |
 | `power_state` | POWER | 电源广播；只在状态变化时落盘 |
 | `telemetry_upload` | TELEMETRY | 每次上传尝试（成功或失败）；没有物理上行时不尝试 |
 | `profile_update` / `profile_switch` | SUBSCRIPTION | 订阅检查完成、用户切换配置 |
-| `group_switch` | GROUP | Groups 流的前后快照差异 |
-| `group_unavailable` / `group_stuck` | GROUP | Groups 快照的组级健康判断 |
+| `group_switch` | GROUP | Groups 流的前后快照差异；`reason=urltest` 不画上点阵图 |
+| `group_unavailable` | GROUP | 整组没有可用节点 |
 | `app_install` / `app_update` | VERSION | 启动时版本码变化，时间取 PackageManager |
 | `crash` / `oom` / `process_exit` | SYSTEM | 报告刷新、`ActivityManager` 退出历史 |
 
 ## 什么算异常
 
-- 节点级 URLTest 结果不写入本地活动日志。一个 27 节点的组里长期有 10 个节点
-  不可用、另有 13 个可用是正常状态；把每次单节点失败画成一个事件或问题点，
-  反映不了用户实际走的路径。节点级结果仍由遥测上报。
-- 组内没有任何可用节点（`availableCount == 0`）记一次 `group_unavailable`，
-  这是组级异常。启动后有 1 分钟宽限，并要求 0 可用状态再持续 1 分钟，避免
-  首次测速尚未完成时误报。
-- 选中的节点持续失败 10 分钟仍未切换，记一次 `group_stuck`；组内没有可用节点
-  期间不重复记 stuck，避免同一段故障两个标记。
-- 连接错误按 5 分钟桶和错误类型聚合；没有物理上行网络时不上传遥测、不记失败
-  事件。队列留在磁盘，网络恢复后的下一轮再传。
+- 节点级 URLTest 结果不写入本地活动日志，也不画成问题点。测速拨号失败
+  （`cause=urltest`）同样不记。一组里长期有节点不可用是常态，不代表用户
+  走的那条路坏了。节点级结果仍由遥测上报。
+- URLTest 只有整组没有可用节点才算失败，记一次 `group_unavailable`。
+  启动后有 1 分钟宽限，并要求 0 可用状态再持续 1 分钟，避免首次测速尚未
+  完成时误报。选中节点自己测速失败、组内仍有可用节点，不记、不画。
+- 点阵图不画例行的 URLTest 换节点（`group_switch` 且 `reason=urltest`）
+  和成功的遥测上传。服务、网络、电源、订阅、整组不可用、用户流量拨号
+  失败、上传失败仍然画。已落盘的旧行保留到过期，由图过滤。
+- 用户流量的连接错误按 5 分钟桶和错误类型聚合。没有物理上行网络时不上传
+  遥测、不记失败事件。队列留在磁盘，网络恢复后的下一轮再传。
 - 单选组（selector）没有测试语义，不参与组级健康判断。
 
 ## DNS 缓存失配（2026-11-24）

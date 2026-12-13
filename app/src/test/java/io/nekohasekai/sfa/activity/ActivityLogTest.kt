@@ -198,6 +198,54 @@ class ActivityLogTest {
     }
 
     @Test
+    fun `raster hides urltest noise and keeps a group with no nodes`() {
+        val probe = ActivityEvent(
+            ts = now,
+            lane = ActivityLane.CONNECTION,
+            type = ActivityTypes.CONNECTION_ERROR,
+            detail = "urltest",
+            reason = "io_timeout",
+            obstacle = true,
+        )
+        val traffic = probe.copy(detail = "traffic")
+        val reselection = ActivityEvent(
+            ts = now,
+            lane = ActivityLane.GROUP,
+            type = ActivityTypes.GROUP_SWITCH,
+            reason = "urltest",
+        )
+        val userSwitch = reselection.copy(reason = "user")
+        val stuck = ActivityEvent(
+            ts = now,
+            lane = ActivityLane.GROUP,
+            type = ActivityTypes.GROUP_STUCK,
+            obstacle = true,
+        )
+        val down = ActivityEvent(
+            ts = now,
+            lane = ActivityLane.GROUP,
+            type = ActivityTypes.GROUP_UNAVAILABLE,
+            obstacle = true,
+        )
+        val uploadOk = ActivityEvent(
+            ts = now,
+            lane = ActivityLane.TELEMETRY,
+            type = ActivityTypes.TELEMETRY_UPLOAD,
+            ok = true,
+        )
+        val uploadFail = uploadOk.copy(ok = false, obstacle = true)
+
+        assertFalse(probe.onRaster())
+        assertTrue(traffic.onRaster())
+        assertFalse(reselection.onRaster())
+        assertTrue(userSwitch.onRaster())
+        assertFalse(stuck.onRaster())
+        assertTrue(down.onRaster())
+        assertFalse(uploadOk.onRaster())
+        assertTrue(uploadFail.onRaster())
+    }
+
+    @Test
     fun `event round trips through json`() {
         val original =
             ActivityEvent(

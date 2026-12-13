@@ -322,16 +322,10 @@ internal object TelemetryRuntime {
                                 alert.since,
                                 now,
                             )
-                        GroupHealthAlertKind.STUCK_ON_UNHEALTHY ->
-                            ActivityLog.recordGroupStuck(
-                                context,
-                                alert.group,
-                                alert.selected,
-                                alert.availableCount,
-                                alert.itemCount,
-                                alert.since,
-                                now,
-                            )
+                        // A selected node failing URLTest while the group still
+                        // has usable nodes is how URLTest works, not a failure
+                        // on the activity raster.
+                        GroupHealthAlertKind.STUCK_ON_UNHEALTHY -> Unit
                     }
                 }
             }

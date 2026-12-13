@@ -392,6 +392,10 @@ object ActivityLog {
         val buckets = LinkedHashMap<String, Agg>()
         for (attempt in attempts) {
             if (attempt["result"] != "fail") continue
+            // Probe failures are how URLTest drops a node. They are not user
+            // traffic, and the raster treats them as noise. The group-level
+            // failure is group_unavailable, written from the health monitor.
+            if (attempt["cause"]?.toString() == "urltest") continue
             val errorClass = attempt["error_class"]?.toString()?.take(32)?.ifBlank { null } ?: "other"
             val rawTs = (attempt["dial_ts"] as? Number)?.toLong()
             val ts = rawTs?.takeIf { it in now - ActivityReducer.RETENTION_MS..now + 5 * 60_000L } ?: now
@@ -536,34 +540,6 @@ object ActivityLog {
                 available = 0,
                 total = total.takeIf { it > 0 },
                 severity = ActivitySeverity.ERROR,
-                obstacle = true,
-            ),
-        )
-    }
-
-    /** The group keeps routing through a node that is failing its health check. */
-    fun recordGroupStuck(
-        context: Context,
-        group: String,
-        selected: String?,
-        available: Int?,
-        total: Int,
-        since: Long,
-        observedAt: Long,
-    ) {
-        recordOnce(
-            context,
-            ActivityEvent(
-                ts = since,
-                lastTs = observedAt,
-                lane = ActivityLane.GROUP,
-                type = ActivityTypes.GROUP_STUCK,
-                subject = group,
-                to = selected,
-                reason = "selected_unhealthy",
-                available = available,
-                total = total.takeIf { it > 0 },
-                severity = ActivitySeverity.WARN,
                 obstacle = true,
             ),
         )

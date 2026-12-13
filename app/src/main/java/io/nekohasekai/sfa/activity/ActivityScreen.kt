@@ -275,7 +275,7 @@ fun ActivityScreen(
                     Spacer(Modifier.height(8.dp))
                     Box(modifier = Modifier.fillMaxWidth()) {
                         ActivityScatterChart(
-                            events = events,
+                            events = events.filter { it.onRaster() },
                             windowStart = start,
                             windowEnd = end,
                             onEventTap = { selected = it },
@@ -317,7 +317,7 @@ fun ActivityScreen(
         nearbyCount =
             withContext(Dispatchers.IO) {
                 ActivityLog.snapshot(context, current.ts + 10L * 60_000L, 20L * 60_000L)
-                    .count { it.id != current.id }
+                    .count { it.id != current.id && it.onRaster() }
             }
     }
 
@@ -372,9 +372,10 @@ private fun ActivitySummary(events: List<ActivityEvent>) {
     val network = events.count { it.lane == ActivityLane.NETWORK }
     val subscription = events.count { it.type == ActivityTypes.PROFILE_UPDATE }
     val changed = events.count { it.type == ActivityTypes.PROFILE_UPDATE && it.changed == true }
-    val group = events.count { it.type == ActivityTypes.GROUP_SWITCH }
-    val connection = events.filter { it.lane == ActivityLane.CONNECTION }.sumOf { it.count }
-    val obstacles = events.count { it.obstacle }
+    val shown = events.filter { it.onRaster() }
+    val group = shown.count { it.type == ActivityTypes.GROUP_UNAVAILABLE }
+    val connection = shown.filter { it.type == ActivityTypes.CONNECTION_ERROR }.sumOf { it.count }
+    val obstacles = shown.count { it.obstacle }
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),

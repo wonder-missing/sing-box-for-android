@@ -123,6 +123,20 @@ data class ActivityEvent(    val id: Long = 0,
     )
 }
 
+/**
+ * Marks the raster draws. A URLTest group fails only when it has no
+ * available node (`group_unavailable`). Routine reselection, a selected
+ * node that stays unhealthy while others remain (`group_stuck`), probe
+ * dial failures, and successful uploads are not that failure.
+ */
+fun ActivityEvent.onRaster(): Boolean = when (type) {
+    ActivityTypes.GROUP_SWITCH -> reason != "urltest"
+    ActivityTypes.GROUP_STUCK -> false
+    ActivityTypes.CONNECTION_ERROR -> detail != "urltest"
+    ActivityTypes.TELEMETRY_UPLOAD -> ok != true
+    else -> true
+}
+
 internal object ActivityReducer {
     const val MAX_EVENTS = 4_000
     const val RETENTION_MS = 48L * 60L * 60L * 1_000L
