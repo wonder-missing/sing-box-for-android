@@ -2,7 +2,6 @@ package io.nekohasekai.sfa.activity
 
 import android.graphics.Paint
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -26,7 +25,6 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Density
@@ -94,6 +92,20 @@ private data class PlotPoint(
 
 private const val COALESCE_MS = 5L * 60L * 1_000L
 
+/** Horizontal inset of the time plot. Gestures measure focal position against it. */
+internal val ActivityPlotInset = 6.dp
+
+/** Null when the timestamp is outside the window, so marks are not piled on the edges. */
+private fun fractionInWindow(ts: Long, windowStart: Long, windowEnd: Long): Float? {
+    if (ts < windowStart || ts > windowEnd) return null
+    return fractionClamped(ts, windowStart, windowEnd)
+}
+
+private fun fractionClamped(ts: Long, windowStart: Long, windowEnd: Long): Float {
+    val span = (windowEnd - windowStart).coerceAtLeast(1L)
+    return ((ts - windowStart).toFloat() / span).coerceIn(0f, 1f)
+}
+
 /** Periodic marks represent their five-minute bucket, not the first flush inside it. */
 private fun displayTs(event: ActivityEvent): Long =
     if (event.lane == ActivityLane.TELEMETRY ||
@@ -153,6 +165,9 @@ fun ActivityScatterChart(
     onEventTap: (ActivityEvent) -> Unit,
     selectedEventId: Long? = null,
     serviceRunningAtStart: Boolean = false,
+    boundStart: Long = windowStart,
+    boundEnd: Long = windowEnd,
+    onWindowChange: (start: Long, end: Long) -> Unit = { _, _ -> },
     modifier: Modifier = Modifier,
     height: Int = 300,
     showAxis: Boolean = true,
@@ -176,8 +191,8 @@ fun ActivityScatterChart(
     val nowLabel = stringResource(R.string.activity_now)
 
     fun PlotPoint.position(size: androidx.compose.ui.geometry.Size, density: Density): Offset = with(density) {
-        val left = 6.dp.toPx()
-        val right = size.width - 6.dp.toPx()
+        val left = ActivityPlotInset.toPx()
+        val right = size.width - ActivityPlotInset.toPx()
         val top = 6.dp.toPx()
         val bottom = if (showAxis) size.height - 22.dp.toPx() else size.height - 6.dp.toPx()
         val laneHeight = (bottom - top) / laneCount
@@ -187,10 +202,9 @@ fun ActivityScatterChart(
 
     val plotPoints =
         remember(events, windowStart, windowEnd) {
-            val span = (windowEnd - windowStart).coerceAtLeast(1L)
             buildList {
                 events.forEach { event ->
-                    val x = ((displayTs(event) - windowStart).toFloat() / span).coerceIn(0f, 1f)
+                    val x = fractionInWindow(displayTs(event), windowStart, windowEnd) ?: return@forEach
                     add(PlotPoint(event, x, event.lane.ordinal))
                     if (event.obstacle) add(PlotPoint(event, x, -1, axis = true))
                 }
@@ -202,25 +216,27 @@ fun ActivityScatterChart(
         modifier
             .fillMaxWidth()
             .height(height.dp)
-            .pointerInput(plotPoints, windowStart, windowEnd) {
-                detectTapGestures { tap ->
-                    val area = androidx.compose.ui.geometry.Size(size.width.toFloat(), size.height.toFloat())
-                    val hit =
-                        plotPoints.minByOrNull { point ->
-                            val position = point.position(area, this)
-                            (position - tap).getDistance()
-                        }
-                    if (hit != null) {
-                        val position = hit.position(area, this)
-                        if ((position - tap).getDistance() <= 22.dp.toPx()) {
-                            onEventTap(hit.event)
-                        }
+            .activityChartGestures(
+                windowStart = windowStart,
+                windowEnd = windowEnd,
+                boundStart = boundStart,
+                boundEnd = boundEnd,
+                onWindowChange = onWindowChange,
+            ) { tap, area ->
+                val hit =
+                    plotPoints.minByOrNull { point ->
+                        (point.position(area, density) - tap).getDistance()
+                    }
+                if (hit != null) {
+                    val position = hit.position(area, density)
+                    if ((position - tap).getDistance() <= with(density) { 22.dp.toPx() }) {
+                        onEventTap(hit.event)
                     }
                 }
             },
     ) {
-        val left = 6.dp.toPx()
-        val right = size.width - 6.dp.toPx()
+        val left = ActivityPlotInset.toPx()
+        val right = size.width - ActivityPlotInset.toPx()
         val top = 6.dp.toPx()
         val bottom = if (showAxis) size.height - 22.dp.toPx() else size.height - 6.dp.toPx()
         val laneHeight = (bottom - top) / laneCount
@@ -232,26 +248,46 @@ fun ActivityScatterChart(
         }
 
         // Service is a continuous state: draw the session line, then its points.
+        // Starts and stops outside the window still decide whether the line is open.
+        fun drawServiceSegment(fromTs: Long, toTs: Long) {
+            val from = maxOf(fromTs, windowStart)
+            val to = minOf(toTs, windowEnd)
+            if (from > to) return
+            drawLine(
+                colors.service,
+                Offset(xAt(fractionClamped(from, windowStart, windowEnd)), laneY(0)),
+                Offset(xAt(fractionClamped(to, windowStart, windowEnd)), laneY(0)),
+                2.dp.toPx(),
+            )
+        }
         val service = events.filter { it.lane == ActivityLane.SERVICE }.sortedBy { it.ts }
-        var openAt: Long? = if (serviceRunningAtStart) windowStart else null
-        service.forEach { event ->
+        var openAt: Long? = null
+        var knewBeforeWindow = false
+        for (event in service) {
+            if (event.ts > windowStart) break
             when (event.type) {
-                "service_start" -> openAt = event.ts
-                "service_stop" -> {
-                    val start = openAt
-                    if (start != null) {
-                        val startX = xAt(((start - windowStart).toFloat() / (windowEnd - windowStart).toFloat()).coerceIn(0f, 1f))
-                        val endX = xAt(((event.ts - windowStart).toFloat() / (windowEnd - windowStart).toFloat()).coerceIn(0f, 1f))
-                        drawLine(colors.service, Offset(startX, laneY(0)), Offset(endX, laneY(0)), 2.dp.toPx())
-                        openAt = null
-                    }
+                ActivityTypes.SERVICE_START -> {
+                    openAt = event.ts
+                    knewBeforeWindow = true
+                }
+                ActivityTypes.SERVICE_STOP -> {
+                    openAt = null
+                    knewBeforeWindow = true
                 }
             }
         }
-        openAt?.let { start ->
-            val startX = xAt(((start - windowStart).toFloat() / (windowEnd - windowStart).toFloat()).coerceIn(0f, 1f))
-            drawLine(colors.service, Offset(startX, laneY(0)), Offset(right, laneY(0)), 2.dp.toPx())
+        if (!knewBeforeWindow && serviceRunningAtStart) openAt = windowStart
+        for (event in service) {
+            if (event.ts <= windowStart) continue
+            when (event.type) {
+                ActivityTypes.SERVICE_START -> openAt = event.ts
+                ActivityTypes.SERVICE_STOP -> {
+                    openAt?.let { drawServiceSegment(it, event.ts) }
+                    openAt = null
+                }
+            }
         }
+        openAt?.let { drawServiceSegment(it, windowEnd) }
 
         selectedEventId?.let { id ->
             plotPoints.firstOrNull { it.event.id == id }?.let { point ->
@@ -266,7 +302,8 @@ fun ActivityScatterChart(
         }
 
         events.forEach { event ->
-            val x = xAt(((displayTs(event) - windowStart).toFloat() / (windowEnd - windowStart).toFloat()).coerceIn(0f, 1f))
+            val fraction = fractionInWindow(displayTs(event), windowStart, windowEnd) ?: return@forEach
+            val x = xAt(fraction)
             val y = laneY(event.lane.ordinal)
             drawActivityMark(event, Offset(x, y), event.lane, colors)
             if (event.obstacle) {

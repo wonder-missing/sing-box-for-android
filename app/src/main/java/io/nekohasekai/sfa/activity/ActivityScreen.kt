@@ -85,7 +85,6 @@ fun ActivityScreen(
     var rangeEnd by rememberSaveable { mutableStateOf(DEFAULT_END_HOUR) }
     var events by remember { mutableStateOf(emptyList<ActivityEvent>()) }
     var selected by remember { mutableStateOf<ActivityEvent?>(null) }
-    var serviceRunningAtStart by remember { mutableStateOf(false) }
     var showClearDialog by remember { mutableStateOf(false) }
     val scaffoldPadding = LocalScaffoldPadding.current
     val dayFormat = remember { SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()) }
@@ -120,22 +119,29 @@ fun ActivityScreen(
         if (sliderState.activeRangeEnd != rangeEnd) sliderState.activeRangeEnd = rangeEnd
     }
 
-    LaunchedEffect(rangeStart, rangeEnd, anchorNow, enabled) {
+    // The gesture rewrites the window every frame. Load the retained log on a
+    // timer, and clip it in memory, so a drag does not restart the disk read.
+    LaunchedEffect(anchorNow, enabled) {
+        val retained = (RETENTION_HOURS * HOUR_MS).toLong()
         while (true) {
-            val loaded =
+            events =
                 withContext(Dispatchers.IO) {
-                    if (enabled) {
-                        ActivityLog.serviceRunningAt(context, start) to
-                            ActivityLog.snapshot(context, end, end - start)
-                    } else {
-                        false to emptyList()
-                    }
+                    if (enabled) ActivityLog.snapshot(context, anchorNow, retained) else emptyList()
                 }
-            serviceRunningAtStart = loaded.first
-            events = loaded.second
             delay(30_000)
         }
     }
+    val serviceRunningAtStart =
+        remember(events, start) {
+            events
+                .filter { it.lane == ActivityLane.SERVICE && it.ts <= start }
+                .maxByOrNull { it.ts }
+                ?.type == ActivityTypes.SERVICE_START
+        }
+    val visible =
+        remember(events, start, end) {
+            events.filter { it.ts in start..end }
+        }
 
     fun focusAround(event: ActivityEvent) {
         val focusStart = (event.ts - 15L * 60_000L).coerceAtLeast(retentionStart)
@@ -261,7 +267,7 @@ fun ActivityScreen(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         } else {
-            ActivitySummary(events)
+            ActivitySummary(visible)
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors =
@@ -271,19 +277,35 @@ fun ActivityScreen(
                 shape = RoundedCornerShape(16.dp),
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    ActivityLegend(showPowerStates = events.any { it.lane == ActivityLane.POWER })
+                    ActivityLegend(showPowerStates = visible.any { it.lane == ActivityLane.POWER })
                     Spacer(Modifier.height(8.dp))
                     Box(modifier = Modifier.fillMaxWidth()) {
                         ActivityScatterChart(
-                            events = events.filter { it.onRaster() },
+                            events =
+                            events.filter { event ->
+                                event.onRaster() &&
+                                    (event.lane == ActivityLane.SERVICE || event.ts in start..end)
+                            },
                             windowStart = start,
                             windowEnd = end,
                             onEventTap = { selected = it },
                             selectedEventId = selected?.id,
                             serviceRunningAtStart = serviceRunningAtStart,
+                            boundStart = retentionStart,
+                            boundEnd = anchorNow,
+                            onWindowChange = { newStart, newEnd ->
+                                val startHour =
+                                    ((newStart - retentionStart).toFloat() / HOUR_MS)
+                                        .coerceIn(0f, RETENTION_HOURS)
+                                val endHour =
+                                    ((newEnd - retentionStart).toFloat() / HOUR_MS)
+                                        .coerceIn(0f, RETENTION_HOURS)
+                                rangeStart = minOf(startHour, endHour)
+                                rangeEnd = maxOf(startHour, endHour)
+                            },
                             height = 320,
                         )
-                        if (events.isEmpty()) {
+                        if (visible.isEmpty()) {
                             Column(
                                 modifier = Modifier.align(Alignment.Center),
                                 horizontalAlignment = Alignment.CenterHorizontally,

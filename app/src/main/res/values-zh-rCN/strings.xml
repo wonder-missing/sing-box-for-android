@@ -884,7 +884,7 @@
     <string name="activity_summary_group">组切换 %1$d</string>
     <string name="activity_summary_obstacle">异常 %1$d</string>
 
-    <string name="activity_range_hint">保留 48 小时 · 拖动两端选择范围</string>
+    <string name="activity_range_hint">保留 48 小时 · 拖动或双指缩放图表</string>
     <string name="activity_range_reset">最近 24 小时</string>
     <string name="activity_range_start">开始 %1$s</string>
     <string name="activity_range_end">截止 %1$s</string>

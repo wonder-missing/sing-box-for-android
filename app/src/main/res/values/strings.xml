@@ -1105,7 +1105,7 @@
     <string name="activity_summary_group">Group switches %1$d</string>
     <string name="activity_summary_obstacle">Issues %1$d</string>
 
-    <string name="activity_range_hint">48 h retained · drag both ends</string>
+    <string name="activity_range_hint">48 h retained · drag or pinch the chart</string>
     <string name="activity_range_reset">Last 24 h</string>
     <string name="activity_range_start">Start %1$s</string>
     <string name="activity_range_end">End %1$s</string>
