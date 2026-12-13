@@ -62,7 +62,7 @@
 | `power_state` | POWER | 电源广播；只在状态变化时落盘 |
 | `telemetry_upload` | TELEMETRY | 每次上传尝试（成功或失败）；没有物理上行时不尝试 |
 | `profile_update` / `profile_switch` | SUBSCRIPTION | 订阅检查完成、用户切换配置 |
-| `group_switch` | GROUP | Groups 流的前后快照差异；`reason=urltest` 不画上点阵图 |
+| `group_switch` | GROUP | Groups 流的前后快照差异；测速换节点也画，不是问题点 |
 | `group_unavailable` | GROUP | 整组没有可用节点 |
 | `app_install` / `app_update` | VERSION | 启动时版本码变化，时间取 PackageManager |
 | `crash` / `oom` / `process_exit` | SYSTEM | 报告刷新、`ActivityManager` 退出历史 |
@@ -75,9 +75,9 @@
 - URLTest 只有整组没有可用节点才算失败，记一次 `group_unavailable`。
   启动后有 1 分钟宽限，并要求 0 可用状态再持续 1 分钟，避免首次测速尚未
   完成时误报。选中节点自己测速失败、组内仍有可用节点，不记、不画。
-- 点阵图不画例行的 URLTest 换节点（`group_switch` 且 `reason=urltest`）
-  和成功的遥测上传。服务、网络、电源、订阅、整组不可用、用户流量拨号
-  失败、上传失败仍然画。已落盘的旧行保留到过期，由图过滤。
+- 点阵图不画成功的遥测上传。组节点切换要画，包括 URLTest 换节点；
+  它不是问题点，红色只留给整组不可用、用户流量拨号失败和其他异常。
+  服务、网络、电源、订阅仍然画。已落盘的旧行保留到过期，由图过滤。
 - 用户流量的连接错误按 5 分钟桶和错误类型聚合。没有物理上行网络时不上传
   遥测、不记失败事件。队列留在磁盘，网络恢复后的下一轮再传。
 - 单选组（selector）没有测试语义，不参与组级健康判断。

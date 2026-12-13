@@ -373,7 +373,7 @@ private fun ActivitySummary(events: List<ActivityEvent>) {
     val subscription = events.count { it.type == ActivityTypes.PROFILE_UPDATE }
     val changed = events.count { it.type == ActivityTypes.PROFILE_UPDATE && it.changed == true }
     val shown = events.filter { it.onRaster() }
-    val group = shown.count { it.type == ActivityTypes.GROUP_UNAVAILABLE }
+    val group = shown.count { it.type == ActivityTypes.GROUP_SWITCH }
     val connection = shown.filter { it.type == ActivityTypes.CONNECTION_ERROR }.sumOf { it.count }
     val obstacles = shown.count { it.obstacle }
     FlowRow(

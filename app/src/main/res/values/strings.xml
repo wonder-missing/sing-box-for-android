@@ -1102,7 +1102,7 @@
     <string name="activity_summary_service">Service %1$d</string>
     <string name="activity_summary_network">Network %1$d</string>
     <string name="activity_summary_subscription">Subs %1$d checks · %2$d changed</string>
-    <string name="activity_summary_group">Groups down %1$d</string>
+    <string name="activity_summary_group">Group switches %1$d</string>
     <string name="activity_summary_obstacle">Issues %1$d</string>
 
     <string name="activity_range_hint">48 h retained · drag both ends</string>

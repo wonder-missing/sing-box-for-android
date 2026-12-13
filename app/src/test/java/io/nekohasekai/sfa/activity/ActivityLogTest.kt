@@ -237,7 +237,7 @@ class ActivityLogTest {
 
         assertFalse(probe.onRaster())
         assertTrue(traffic.onRaster())
-        assertFalse(reselection.onRaster())
+        assertTrue(reselection.onRaster())
         assertTrue(userSwitch.onRaster())
         assertFalse(stuck.onRaster())
         assertTrue(down.onRaster())

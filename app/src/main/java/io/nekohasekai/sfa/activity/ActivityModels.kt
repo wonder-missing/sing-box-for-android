@@ -124,13 +124,12 @@ data class ActivityEvent(    val id: Long = 0,
 }
 
 /**
- * Marks the raster draws. A URLTest group fails only when it has no
- * available node (`group_unavailable`). Routine reselection, a selected
- * node that stays unhealthy while others remain (`group_stuck`), probe
- * dial failures, and successful uploads are not that failure.
+ * Marks the raster draws. Group switches stay visible, including URLTest
+ * reselection: that is a signal, not a failure. A URLTest group fails only
+ * when it has no available node. Probe dial failures, a selected node that
+ * stays unhealthy while others remain, and successful uploads stay off.
  */
 fun ActivityEvent.onRaster(): Boolean = when (type) {
-    ActivityTypes.GROUP_SWITCH -> reason != "urltest"
     ActivityTypes.GROUP_STUCK -> false
     ActivityTypes.CONNECTION_ERROR -> detail != "urltest"
     ActivityTypes.TELEMETRY_UPLOAD -> ok != true
