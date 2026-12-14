@@ -118,6 +118,13 @@
 
 ## 下个会话接手
 
+- 已发布 `wonder.BJ`（tag `v1.15.0-alpha.13-wonder.BJ`，commit `6f9dcd5f`）：
+  事件点阵保留显著标记和组切换，时间窗可单指拖动、双指缩放。
+  功能提交 `3507ab89`、`2de92891`、`e55deb2f`。Test `49291064962`、
+  Release `49291753518`、notify `49293253263` 成功。arm64 APK
+  `SFA-1.15.0-alpha.13-wonder.BJ-arm64-v8a.apk`（35,690,724 bytes，
+  sha256 `a84d0adbecd8f565d8f266f949a05de7fe59cb086798c16bfe1d142ede4897a9`）。
+  拖动和缩放尚未在真机上确认。
 - 已发布 `wonder.BI`（tag `v1.15.0-alpha.13-wonder.BI`，commit `419a1c27`）：
   折叠 Groups 的节点标记按连接链归组：同一节点被多个组共享时只在实际使用
   它的组上刻标记，无组链的连接走空组回退。功能提交 `42dff8df`，文档
@@ -150,13 +157,18 @@
   sha256 `632606b01d143f4109ccf970091689f3b658c1a18a81ff713e32ffc55c311143`）。
 - CLI 的 scopes、roots、`FILE_CHANGED`、`maxFrameBytes`，以及暂停时
   `provider=paused`，在本机 Portal，不在这个 APK 里。
-- 已发布 `wonder.B9`（tag `v1.15.0-alpha.13-wonder.B9`，commit `402eccb9`）：
-  VFS Relay 走当前 sing-box 配置。吞吐和 Tailscale DNS 仍待真机确认。
 - 真机仍由主人引导，验收项见「现在待办」。本地验证用 `./scripts/local-test.sh` 和
   `./scripts/e2e-emulator.sh`。版本算法见 [`docs/versioning.md`](docs/versioning.md)。
 
 ## 最近完成
 
+- wonder.BJ（2026-12-14）：事件点阵保留显著标记和组切换，时间窗可单指
+  拖动、双指缩放。功能提交 `3507ab89`、`2de92891`、`e55deb2f`。
+  tag `v1.15.0-alpha.13-wonder.BJ`，commit `6f9dcd5f`。
+  Test `49291064962`、Release `49291753518`、notify `49293253263` 成功；
+  arm64 APK `SFA-1.15.0-alpha.13-wonder.BJ-arm64-v8a.apk`（35,690,724 bytes，
+  sha256 `a84d0adbecd8f565d8f266f949a05de7fe59cb086798c16bfe1d142ede4897a9`）。
+  拖动和缩放尚未在真机上确认。
 - wonder.BI（2026-12-03）：折叠 Groups 的节点标记按连接链归组，共享节点
   只在实际使用它的组上显示。功能提交 `42dff8df`。
   tag `v1.15.0-alpha.13-wonder.BI`，commit `419a1c27`。
@@ -185,6 +197,4 @@
   Test `46386145158`、Release `46386658474`、notify `46388154790` 成功；
   arm64 APK `SFA-1.15.0-alpha.13-wonder.BA-arm64-v8a.apk`（35,298,334 bytes，
   sha256 `632606b01d143f4109ccf970091689f3b658c1a18a81ff713e32ffc55c311143`）。
-- wonder.B9（2026-11-30）：VFS Relay 改走当前 sing-box 配置。
-  tag `v1.15.0-alpha.13-wonder.B9`，commit `402eccb9`。
 - 更早版本见 GitHub Releases 和 git history。
