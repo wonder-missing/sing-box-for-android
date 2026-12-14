@@ -915,8 +915,10 @@
     <string name="activity_legend_subscription">订阅</string>
     <string name="activity_legend_group">组切换</string>
     <string name="activity_legend_version">版本</string>
-    <string name="activity_legend_failed">失败</string>
     <string name="activity_legend_obstacle">异常</string>
+    <string name="activity_legend_subscription_changed">订阅内容变了</string>
+    <string name="activity_legend_subscription_switched">换了配置</string>
+    <string name="activity_legend_subscription_changed_or_switched">订阅内容变了，或换了配置</string>
 
     <string name="activity_event_service_alert">服务告警 · %1$s</string>
     <string name="activity_event_dns_cache_miss">DNS 缓存失配 ×%1$d</string>

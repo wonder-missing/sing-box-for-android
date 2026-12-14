@@ -1136,8 +1136,10 @@
     <string name="activity_legend_subscription">Subscription</string>
     <string name="activity_legend_group">Group switch</string>
     <string name="activity_legend_version">Version</string>
-    <string name="activity_legend_failed">Failed</string>
     <string name="activity_legend_obstacle">Issue</string>
+    <string name="activity_legend_subscription_changed">Content changed</string>
+    <string name="activity_legend_subscription_switched">Profile switched</string>
+    <string name="activity_legend_subscription_changed_or_switched">Content changed or profile switched</string>
 
     <string name="activity_event_service_alert">Service alert · %1$s</string>
     <string name="activity_event_dns_cache_miss">DNS cache miss ×%1$d</string>

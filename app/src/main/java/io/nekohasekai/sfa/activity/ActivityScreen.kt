@@ -277,7 +277,10 @@ fun ActivityScreen(
                 shape = RoundedCornerShape(16.dp),
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
-                    ActivityLegend(showPowerStates = visible.any { it.lane == ActivityLane.POWER })
+                    ActivityLegend(
+                        showPowerStates = visible.any { it.lane == ActivityLane.POWER },
+                        subscriptionNote = subscriptionMarkNote(visible),
+                    )
                     Spacer(Modifier.height(8.dp))
                     Box(modifier = Modifier.fillMaxWidth()) {
                         ActivityScatterChart(

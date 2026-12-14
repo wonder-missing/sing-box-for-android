@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import io.nekohasekai.sfa.R
+import io.nekohasekai.sfa.compose.theme.LocalStatusColors
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -42,6 +43,7 @@ internal data class ActivityColors(
     val tailscale: Color,
     val telemetry: Color,
     val subscription: Color,
+    val subscriptionChanged: Color,
     val group: Color,
     val version: Color,
     val connection: Color,
@@ -60,6 +62,7 @@ internal data class ActivityColors(
 @Composable
 internal fun activityColors(): ActivityColors {
     val scheme = MaterialTheme.colorScheme
+    val status = LocalStatusColors.current
     return ActivityColors(
         service = scheme.primary,
         serviceStop = scheme.outline,
@@ -67,6 +70,7 @@ internal fun activityColors(): ActivityColors {
         tailscale = scheme.tertiary,
         telemetry = scheme.primary.copy(alpha = 0.55f),
         subscription = scheme.tertiary,
+        subscriptionChanged = status.medium,
         group = scheme.secondary,
         version = scheme.onSurface,
         connection = scheme.error,
@@ -94,6 +98,60 @@ private const val COALESCE_MS = 5L * 60L * 1_000L
 
 /** Horizontal inset of the time plot. Gestures measure focal position against it. */
 internal val ActivityPlotInset = 6.dp
+
+/**
+ * One silhouette per lane. Fill is not a lane difference: every mark is filled,
+ * and color carries state.
+ */
+internal enum class ActivityMarkShape {
+    CIRCLE,
+    DIAMOND,
+    DOWN_TRIANGLE,
+    UP_TRIANGLE,
+    VERTICAL_BAR,
+    HORIZONTAL_BAR,
+    SQUARE,
+    RIGHT_TRIANGLE,
+    PLUS,
+    CROSS,
+}
+
+internal fun ActivityLane.markShape(): ActivityMarkShape = when (this) {
+    ActivityLane.SERVICE -> ActivityMarkShape.CIRCLE
+    ActivityLane.NETWORK -> ActivityMarkShape.DIAMOND
+    ActivityLane.CONNECTION -> ActivityMarkShape.DOWN_TRIANGLE
+    ActivityLane.TAILSCALE -> ActivityMarkShape.UP_TRIANGLE
+    ActivityLane.POWER -> ActivityMarkShape.VERTICAL_BAR
+    ActivityLane.TELEMETRY -> ActivityMarkShape.HORIZONTAL_BAR
+    ActivityLane.SUBSCRIPTION -> ActivityMarkShape.SQUARE
+    ActivityLane.GROUP -> ActivityMarkShape.RIGHT_TRIANGLE
+    ActivityLane.VERSION -> ActivityMarkShape.PLUS
+    ActivityLane.SYSTEM -> ActivityMarkShape.CROSS
+}
+
+/** Why a subscription mark uses the changed color. Failures stay red and are omitted. */
+internal enum class SubscriptionMarkNote {
+    NONE,
+    CHANGED,
+    SWITCHED,
+    CHANGED_OR_SWITCHED,
+}
+
+internal fun subscriptionMarkNote(events: Iterable<ActivityEvent>): SubscriptionMarkNote {
+    var changed = false
+    var switched = false
+    for (event in events) {
+        if (event.lane != ActivityLane.SUBSCRIPTION || event.ok == false) continue
+        if (event.type == ActivityTypes.PROFILE_SWITCH) switched = true
+        else if (event.changed == true) changed = true
+    }
+    return when {
+        changed && switched -> SubscriptionMarkNote.CHANGED_OR_SWITCHED
+        changed -> SubscriptionMarkNote.CHANGED
+        switched -> SubscriptionMarkNote.SWITCHED
+        else -> SubscriptionMarkNote.NONE
+    }
+}
 
 /** Null when the timestamp is outside the window, so marks are not piled on the edges. */
 private fun fractionInWindow(ts: Long, windowStart: Long, windowEnd: Long): Float? {
@@ -147,6 +205,13 @@ private fun markColor(event: ActivityEvent, lane: ActivityLane, colors: Activity
             if (event.ok == false) colors.obstacle else colors.tailscale
         ActivityLane.GROUP ->
             if (event.obstacle) colors.obstacle else colors.group
+        ActivityLane.SUBSCRIPTION ->
+            when {
+                event.ok == false -> colors.obstacle
+                event.changed == true || event.type == ActivityTypes.PROFILE_SWITCH ->
+                    colors.subscriptionChanged
+                else -> colors.subscription
+            }
         ActivityLane.POWER ->
             when (event.subject) {
                 "screen off" -> colors.powerScreenOff
@@ -308,7 +373,8 @@ fun ActivityScatterChart(
             drawActivityMark(event, Offset(x, y), event.lane, colors)
             if (event.obstacle) {
                 // Issues are a rug plot on the time axis, not a separate lane.
-                drawDiamond(Offset(x, bottom), 3.2.dp.toPx(), colors.obstacle)
+                // The dome is not a lane shape; the diamond belongs to Network.
+                drawIssueTick(Offset(x, bottom), 3.2.dp.toPx(), colors.obstacle)
             }
         }
 
@@ -359,35 +425,25 @@ private fun DrawScope.drawActivityMark(
     colors: ActivityColors,
 ) {
     val color = markColor(event, lane, colors)
-    when (lane) {
-        ActivityLane.SERVICE -> {
-            drawCircle(colors.surface, 4.6.dp.toPx(), center)
-            drawCircle(color, 3.2.dp.toPx(), center)
-        }
-        ActivityLane.NETWORK -> drawDiamond(center, 3.6.dp.toPx(), color)
-        ActivityLane.TAILSCALE -> drawTriangle(center, 4.dp.toPx(), color)
-        ActivityLane.TELEMETRY ->
-            drawCircle(color, 1.6.dp.toPx(), center)
-        ActivityLane.SUBSCRIPTION -> {
-            if (event.ok == false) {
-                drawCross(center, 3.dp.toPx(), colors.obstacle)
-            } else if (event.changed == true || event.type == ActivityTypes.PROFILE_SWITCH) {
-                drawCircle(color, 3.2.dp.toPx(), center)
-            } else {
-                drawCircle(color, 3.2.dp.toPx(), center, style = Stroke(1.2.dp.toPx()))
-                drawCircle(color, 1.dp.toPx(), center)
-            }
-        }
-        ActivityLane.GROUP ->
-            if (event.obstacle) {
-                drawDiamond(center, 3.6.dp.toPx(), color)
-            } else {
-                drawDiamondOutline(center, 3.6.dp.toPx(), color)
-            }
-        ActivityLane.VERSION -> drawTriangleOutline(center, 4.2.dp.toPx(), color)
-        ActivityLane.CONNECTION -> drawDownTriangle(center, 4.dp.toPx(), color)
-        ActivityLane.POWER -> drawCircle(color, 3.2.dp.toPx(), center, style = Stroke(1.2.dp.toPx()))
-        ActivityLane.SYSTEM -> drawSquare(center, 3.2.dp.toPx(), color)
+    // The service session line runs through this point. A plate keeps the dot readable.
+    if (lane == ActivityLane.SERVICE) {
+        drawCircle(colors.surface, 4.6.dp.toPx(), center)
+    }
+    drawMarkShape(lane.markShape(), center, color)
+}
+
+private fun DrawScope.drawMarkShape(shape: ActivityMarkShape, center: Offset, color: Color) {
+    when (shape) {
+        ActivityMarkShape.CIRCLE -> drawCircle(color, 3.2.dp.toPx(), center)
+        ActivityMarkShape.DIAMOND -> drawDiamond(center, 3.6.dp.toPx(), color)
+        ActivityMarkShape.DOWN_TRIANGLE -> drawDownTriangle(center, 4.dp.toPx(), color)
+        ActivityMarkShape.UP_TRIANGLE -> drawTriangle(center, 4.dp.toPx(), color)
+        ActivityMarkShape.VERTICAL_BAR -> drawBar(center, 2.2.dp.toPx(), 7.dp.toPx(), color)
+        ActivityMarkShape.HORIZONTAL_BAR -> drawBar(center, 7.dp.toPx(), 2.2.dp.toPx(), color)
+        ActivityMarkShape.SQUARE -> drawSquare(center, 3.2.dp.toPx(), color)
+        ActivityMarkShape.RIGHT_TRIANGLE -> drawRightTriangle(center, 4.dp.toPx(), color)
+        ActivityMarkShape.PLUS -> drawPlus(center, 3.6.dp.toPx(), color)
+        ActivityMarkShape.CROSS -> drawCross(center, 3.6.dp.toPx(), color)
     }
 }
 
@@ -410,16 +466,44 @@ private fun DrawScope.drawDiamond(center: Offset, radius: Float, color: Color) {
     drawPath(diamondPath(center, radius), color)
 }
 
-private fun DrawScope.drawDiamondOutline(center: Offset, radius: Float, color: Color) {
-    drawPath(diamondPath(center, radius), color, style = Stroke(1.2.dp.toPx()))
-}
-
 private fun DrawScope.drawTriangle(center: Offset, radius: Float, color: Color) {
     drawPath(trianglePath(center, radius), color)
 }
 
-private fun DrawScope.drawTriangleOutline(center: Offset, radius: Float, color: Color) {
-    drawPath(trianglePath(center, radius), color, style = Stroke(1.2.dp.toPx()))
+/** Flat edge on the axis, dome toward the plot. Not used by any lane. */
+private fun DrawScope.drawIssueTick(center: Offset, radius: Float, color: Color) {
+    drawArc(
+        color,
+        startAngle = 180f,
+        sweepAngle = -180f,
+        useCenter = true,
+        topLeft = Offset(center.x - radius, center.y - radius),
+        size = androidx.compose.ui.geometry.Size(radius * 2, radius * 2),
+    )
+}
+
+private fun DrawScope.drawRightTriangle(center: Offset, radius: Float, color: Color) {
+    val path = Path().apply {
+        moveTo(center.x + radius, center.y)
+        lineTo(center.x - radius * 0.75f, center.y - radius * 0.9f)
+        lineTo(center.x - radius * 0.75f, center.y + radius * 0.9f)
+        close()
+    }
+    drawPath(path, color)
+}
+
+private fun DrawScope.drawBar(center: Offset, width: Float, height: Float, color: Color) {
+    drawRect(
+        color,
+        topLeft = Offset(center.x - width / 2f, center.y - height / 2f),
+        size = androidx.compose.ui.geometry.Size(width, height),
+    )
+}
+
+private fun DrawScope.drawPlus(center: Offset, radius: Float, color: Color) {
+    val stroke = 1.6.dp.toPx()
+    drawLine(color, Offset(center.x - radius, center.y), Offset(center.x + radius, center.y), stroke)
+    drawLine(color, Offset(center.x, center.y - radius), Offset(center.x, center.y + radius), stroke)
 }
 
 private fun DrawScope.drawDownTriangle(center: Offset, radius: Float, color: Color) {
@@ -441,20 +525,21 @@ private fun DrawScope.drawCross(center: Offset, radius: Float, color: Color) {
         color,
         Offset(center.x - radius, center.y - radius),
         Offset(center.x + radius, center.y + radius),
-        1.4.dp.toPx(),
+        1.6.dp.toPx(),
     )
     drawLine(
         color,
         Offset(center.x - radius, center.y + radius),
         Offset(center.x + radius, center.y - radius),
-        1.4.dp.toPx(),
+        1.6.dp.toPx(),
     )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ActivityLegend(
+internal fun ActivityLegend(
     showPowerStates: Boolean = false,
+    subscriptionNote: SubscriptionMarkNote = SubscriptionMarkNote.NONE,
     modifier: Modifier = Modifier,
 ) {
     val colors = activityColors()
@@ -478,13 +563,39 @@ fun ActivityLegend(
             verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             items.forEach { (lane, label) ->
-                LegendItem(label) { center -> drawLegendMark(lane, colors, center) }
-            }
-            LegendItem(R.string.activity_legend_failed) { center ->
-                drawCross(center, 3.2.dp.toPx(), colors.obstacle)
+                LegendItem(label) { center ->
+                    drawMarkShape(lane.markShape(), center, lane.color(colors))
+                }
             }
             LegendItem(R.string.activity_legend_obstacle) { center ->
-                drawDiamond(center, 3.2.dp.toPx(), colors.obstacle)
+                drawIssueTick(center, 3.2.dp.toPx(), colors.obstacle)
+            }
+        }
+        if (subscriptionNote != SubscriptionMarkNote.NONE) {
+            val note = when (subscriptionNote) {
+                SubscriptionMarkNote.CHANGED -> R.string.activity_legend_subscription_changed
+                SubscriptionMarkNote.SWITCHED -> R.string.activity_legend_subscription_switched
+                SubscriptionMarkNote.CHANGED_OR_SWITCHED ->
+                    R.string.activity_legend_subscription_changed_or_switched
+                SubscriptionMarkNote.NONE -> R.string.activity_legend_subscription_changed
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Canvas(Modifier.size(10.dp)) {
+                    drawSquare(
+                        Offset(size.width / 2f, size.height / 2f),
+                        3.2.dp.toPx(),
+                        colors.subscriptionChanged,
+                    )
+                }
+                Spacer(Modifier.width(3.dp))
+                Text(
+                    text = stringResource(note),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         if (showPowerStates) {
@@ -526,11 +637,11 @@ private fun LegendItem(label: Int, draw: DrawScope.(Offset) -> Unit) {
 private fun PowerStateItem(color: Color, label: Int) {
     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Canvas(Modifier.size(10.dp)) {
-            drawCircle(
-                color,
-                3.dp.toPx(),
+            drawBar(
                 Offset(size.width / 2f, size.height / 2f),
-                style = Stroke(1.2.dp.toPx()),
+                2.2.dp.toPx(),
+                7.dp.toPx(),
+                color,
             )
         }
         Spacer(Modifier.width(3.dp))
@@ -539,28 +650,5 @@ private fun PowerStateItem(color: Color, label: Int) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-private fun DrawScope.drawLegendMark(
-    lane: ActivityLane,
-    colors: ActivityColors,
-    center: Offset,
-) {
-    val color = lane.color(colors)
-    when (lane) {
-        ActivityLane.SERVICE -> drawCircle(color, 3.dp.toPx(), center)
-        ActivityLane.NETWORK -> drawDiamond(center, 3.4.dp.toPx(), color)
-        ActivityLane.TAILSCALE -> drawTriangle(center, 4.dp.toPx(), color)
-        ActivityLane.TELEMETRY -> drawCircle(color, 1.8.dp.toPx(), center)
-        ActivityLane.SUBSCRIPTION -> {
-            drawCircle(color, 3.2.dp.toPx(), center, style = Stroke(1.2.dp.toPx()))
-            drawCircle(color, 1.dp.toPx(), center)
-        }
-        ActivityLane.GROUP -> drawDiamondOutline(center, 3.4.dp.toPx(), color)
-        ActivityLane.VERSION -> drawTriangleOutline(center, 4.dp.toPx(), color)
-        ActivityLane.CONNECTION -> drawDownTriangle(center, 4.dp.toPx(), color)
-        ActivityLane.POWER -> drawCircle(color, 3.dp.toPx(), center, style = Stroke(1.2.dp.toPx()))
-        ActivityLane.SYSTEM -> drawSquare(center, 3.dp.toPx(), color)
     }
 }
