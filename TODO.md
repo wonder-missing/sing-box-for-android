@@ -118,6 +118,13 @@
 
 ## 下个会话接手
 
+- 已发布 `wonder.BK`（tag `v1.15.0-alpha.13-wonder.BK`，commit `0aabd64a`）：
+  活动点阵每条轨道各用一种轮廓；订阅内容变化用单独颜色。
+  功能提交 `a5171c01`。Test `49302269735`、Release `49303113784`、
+  notify `49305349379` 成功。arm64 APK
+  `SFA-1.15.0-alpha.13-wonder.BK-arm64-v8a.apk`（35,692,868 bytes，
+  sha256 `8be81bfa9eccb89c062c7fcbb1241a5ce8922cea9357831c9f6d1cd34683e767`）。
+  新形状、拖动缩放和共享节点标记尚未在真机上确认。
 - 已发布 `wonder.BJ`（tag `v1.15.0-alpha.13-wonder.BJ`，commit `6f9dcd5f`）：
   事件点阵保留显著标记和组切换，时间窗可单指拖动、双指缩放。
   功能提交 `3507ab89`、`2de92891`、`e55deb2f`。Test `49291064962`、
@@ -148,13 +155,6 @@
   arm64 APK `SFA-1.15.0-alpha.13-wonder.BB-arm64-v8a.apk`（35,308,626 bytes，
   sha256 `614c5d9732d9f1baaff1682fb63aaa0f151fb5ab12cb26ae9d4e7b4ba01d1ded`）。
   真机速率待测。
-- 已发布 `wonder.BA`（tag `v1.15.0-alpha.13-wonder.BA`，commit `289d759a`）：
-  Dashboard 与共享通知显示实时上行、下行和累计字节；通知 Stop 暂停当前全部
-  Link，进程重启不自行恢复；Show pairing 只恢复那一条。VPN 与 VFS 前台频道
-  不再计入桌面角标。Test `46386145158`、Release `46386658474`、
-  notify `46388154790` 成功。arm64 APK
-  `SFA-1.15.0-alpha.13-wonder.BA-arm64-v8a.apk`（35,298,334 bytes，
-  sha256 `632606b01d143f4109ccf970091689f3b658c1a18a81ff713e32ffc55c311143`）。
 - CLI 的 scopes、roots、`FILE_CHANGED`、`maxFrameBytes`，以及暂停时
   `provider=paused`，在本机 Portal，不在这个 APK 里。
 - 真机仍由主人引导，验收项见「现在待办」。本地验证用 `./scripts/local-test.sh` 和
@@ -162,6 +162,13 @@
 
 ## 最近完成
 
+- wonder.BK（2026-12-14）：活动点阵每条轨道各用一种轮廓，订阅内容变化
+  用单独颜色。功能提交 `a5171c01`。
+  tag `v1.15.0-alpha.13-wonder.BK`，commit `0aabd64a`。
+  Test `49302269735`、Release `49303113784`、notify `49305349379` 成功；
+  arm64 APK `SFA-1.15.0-alpha.13-wonder.BK-arm64-v8a.apk`（35,692,868 bytes，
+  sha256 `8be81bfa9eccb89c062c7fcbb1241a5ce8922cea9357831c9f6d1cd34683e767`）。
+  新形状、拖动缩放和共享节点标记尚未在真机上确认。
 - wonder.BJ（2026-12-14）：事件点阵保留显著标记和组切换，时间窗可单指
   拖动、双指缩放。功能提交 `3507ab89`、`2de92891`、`e55deb2f`。
   tag `v1.15.0-alpha.13-wonder.BJ`，commit `6f9dcd5f`。
@@ -190,11 +197,4 @@
   arm64 APK `SFA-1.15.0-alpha.13-wonder.BB-arm64-v8a.apk`（35,308,626 bytes，
   sha256 `614c5d9732d9f1baaff1682fb63aaa0f151fb5ab12cb26ae9d4e7b4ba01d1ded`）。
   真机速率待测。
-- wonder.BA（2026-11-30）：共享时 Dashboard 卡和系统通知显示实时上行、下行
-  和累计字节；通知 Stop 暂停当前全部 Link，进程重启不自行恢复；
-  VPN 与 VFS 前台频道不再计入桌面角标。
-  tag `v1.15.0-alpha.13-wonder.BA`，commit `289d759a`。
-  Test `46386145158`、Release `46386658474`、notify `46388154790` 成功；
-  arm64 APK `SFA-1.15.0-alpha.13-wonder.BA-arm64-v8a.apk`（35,298,334 bytes，
-  sha256 `632606b01d143f4109ccf970091689f3b658c1a18a81ff713e32ffc55c311143`）。
 - 更早版本见 GitHub Releases 和 git history。
